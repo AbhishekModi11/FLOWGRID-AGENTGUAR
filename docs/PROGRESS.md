@@ -13,4 +13,4 @@
 | Docker Desktop Linux engine endpoint unavailable in preflight | Local container-based services remain blocked until the engine is available or a database alternative is approved. |
 | Local PostgreSQL executables absent from PATH in preflight | Native local PostgreSQL availability is unverified. Neon and the storage approach remain proposals. |
 | Live Windows hook behavior unverified | The proposed first harness is gated on Phase 02 evidence. |
-| Implementation approval pending | Phase 02 is the next proposed phase. |
+| Isolated Codex sign-in pending | The native plugin is installed and trusted. The live enforcement gate requires authentication in the isolated CLI home. |

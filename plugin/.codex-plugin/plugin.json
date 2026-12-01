@@ -1,0 +1,6 @@
+{
+  "name": "flowgrid-agentguard",
+  "version": "0.1.0",
+  "description": "Flowgrid AgentGuard native canary enforcement",
+  "hooks": "./hooks/hooks.json"
+}

@@ -34,3 +34,6 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Isolated Codex login, fixtures, and local evidence
+/tests/.day1-live/
