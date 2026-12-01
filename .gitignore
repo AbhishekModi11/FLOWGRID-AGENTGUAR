@@ -1,0 +1,36 @@
+﻿# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Node.js
+node_modules/
+.next/
+dist/
+build/
+coverage/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data and telemetry
+*.log
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+telemetry/
+data/
+
+# Development
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
