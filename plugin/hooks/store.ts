@@ -26,6 +26,8 @@ export function openStore(path: string) {
       PRAGMA max_page_count=16384;
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS delivery (id TEXT PRIMARY KEY, status TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS delivery_counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS calls (
         id TEXT PRIMARY KEY, session TEXT NOT NULL, fingerprint TEXT NOT NULL, time INTEGER NOT NULL,
         decision TEXT NOT NULL, rule TEXT, version TEXT NOT NULL, reason TEXT NOT NULL
@@ -50,7 +52,22 @@ export function writeEvent(db: DatabaseSync, event: Event, incident?: Record<str
       db.prepare('INSERT OR IGNORE INTO incidents VALUES (?, ?)').run(event.incidentId, JSON.stringify(incident));
       db.exec('DELETE FROM incidents WHERE rowid <= (SELECT max(rowid) - 2000 FROM incidents)');
     }
-    db.exec('DELETE FROM events WHERE rowid <= (SELECT max(rowid) - 10000 FROM events)');
+    db.exec(`
+      DELETE FROM events WHERE id IN (
+        SELECT events.id FROM events JOIN delivery USING(id) WHERE status='acked'
+        ORDER BY events.rowid LIMIT max(0, (SELECT count(*) FROM events) - 10000)
+      );
+      INSERT INTO delivery_counters VALUES ('dropped', 0) ON CONFLICT DO NOTHING;
+      UPDATE delivery_counters SET value=value+(
+        SELECT min(count(*), max(0, (SELECT count(*) FROM events) - 10000))
+        FROM events WHERE coalesce(json_extract(payload,'$.decision'),'')!='deny'
+      ) WHERE key='dropped';
+      DELETE FROM events WHERE rowid IN (
+        SELECT rowid FROM events WHERE coalesce(json_extract(payload,'$.decision'),'')!='deny'
+        ORDER BY rowid LIMIT max(0, (SELECT count(*) FROM events) - 10000)
+      );
+      DELETE FROM delivery WHERE NOT EXISTS(SELECT 1 FROM events WHERE events.id=delivery.id);
+    `);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

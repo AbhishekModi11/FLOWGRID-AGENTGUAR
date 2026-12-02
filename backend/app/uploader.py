@@ -1,0 +1,181 @@
+"""Deliver already-redacted local events independently of the Codex hook process."""
+
+import asyncio
+import hashlib
+import os
+import random
+import sqlite3
+import subprocess
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from pydantic import ValidationError
+
+from .schemas import Event
+
+
+class Queue:
+    def __init__(self, path):
+        if not path.is_file():
+            raise ValueError("Expected an existing AgentGuard SQLite file")
+        self.path = path
+
+    @contextmanager
+    def connection(self):
+        db = sqlite3.connect(self.path, timeout=2, autocommit=False)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def pending(self, size):
+        with self.connection() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS delivery (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS delivery_counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            rows = db.execute("""
+                SELECT events.id, payload FROM events LEFT JOIN delivery USING(id)
+                WHERE status IS NULL
+                ORDER BY CASE WHEN json_valid(payload)
+                    THEN CASE WHEN json_extract(payload,'$.decision')='deny' THEN 0 ELSE 1 END
+                    ELSE 1 END, events.rowid
+                LIMIT ?
+            """, (size,)).fetchall()
+        valid = []
+        for event_id, data in rows:
+            try:
+                event = Event.model_validate_json(data)
+                if event.eventId != event_id:
+                    raise ValueError("event_key_mismatch")
+            except (ValidationError, ValueError):
+                self.mark([event_id], "quarantined")
+                continue
+            valid.append(event.model_dump(mode="json"))
+        return valid
+
+    def mark(self, ids, status):
+        with self.connection() as db:
+            db.executemany("INSERT INTO delivery VALUES (?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status",
+                           [(event_id, status) for event_id in ids])
+
+    def stats(self):
+        with self.connection() as db:
+            backlog, quarantine = db.execute("""
+                SELECT count(*) FILTER (WHERE status IS NULL), count(*) FILTER (WHERE status='quarantined')
+                FROM events LEFT JOIN delivery USING(id)
+            """).fetchone()
+            dropped = db.execute("SELECT value FROM delivery_counters WHERE key='dropped'").fetchone()
+        return {"backlog": backlog, "dropped": dropped[0] if dropped else 0, "degraded": quarantine > 0}
+
+
+async def flush(client, queue, size):
+    records = queue.pending(size)
+    if not records:
+        return 0
+    response = await client.post("events/batch", json={"events": records})
+    if response.status_code in (409, 422) and len(records) > 1:
+        count = 0
+        for record in records:
+            response = await client.post("events/batch", json={"events": [record]})
+            count += ack_response(queue, [record], response)
+        return count
+    return ack_response(queue, records, response)
+
+
+def ack_response(queue, records, response):
+    expected = {record["eventId"] for record in records}
+    if response.status_code in {409, 422}:
+        queue.mark(expected, "quarantined")
+        return 0
+    response.raise_for_status()
+    data = response.json()
+    acknowledged = data.get("acknowledged") if isinstance(data, dict) else None
+    if (not isinstance(acknowledged, list) or not all(isinstance(item, str) for item in acknowledged)
+            or set(acknowledged) != expected):
+        raise ValueError("invalid_acknowledgment")
+    queue.mark(expected, "acked")
+    return len(expected)
+
+
+def apply_policy(policy, target, approved, engine):
+    # Reuse the TypeScript validator before atomically replacing the active file.
+    payload = policy["configurationText"].encode("utf-8")
+    actual = hashlib.sha256(payload).hexdigest()
+    if actual != policy["digest"] or actual != approved or target is None:
+        return "rejected"
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e",
+         "import {readFileSync} from 'node:fs'; "
+         "const {validatePolicy}=await import(process.argv[1]); validatePolicy(JSON.parse(readFileSync(0,'utf8')));",
+         engine.resolve().as_uri()], input=payload, capture_output=True, check=False, timeout=10,
+    )
+    if result.returncode:
+        return "rejected"
+    if not target.is_absolute() or target.is_symlink():
+        raise ValueError("invalid_policy_destination")
+    if target.exists() and target.read_bytes() == payload:
+        return "applied"
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as file:
+        temporary = Path(file.name)
+        file.write(payload)
+        file.flush()
+        os.fsync(file.fileno())
+    try:
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return "applied"
+
+
+async def main():
+    root = Path(os.environ["FLOWGRID_STATE_DIR"])
+    base = os.environ["FLOWGRID_API_URL"].rstrip("/") + "/api/v1/"
+    parsed = urlsplit(base)
+    local = parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+    if (parsed.scheme != "https" and not local) or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Expected authenticated HTTPS or a loopback test endpoint")
+    if not root.is_absolute():
+        raise ValueError("FLOWGRID_STATE_DIR must be absolute")
+    queue = Queue(root / "agentguard.sqlite")
+    size = min(100, max(1, int(os.getenv("FLOWGRID_UPLOAD_BATCH", "50"))))
+    interval = min(60.0, max(0.25, float(os.getenv("FLOWGRID_UPLOAD_INTERVAL", "2"))))
+    failures = 0
+    next_heartbeat = 0.0
+    async with httpx.AsyncClient(base_url=base, headers={
+        "Authorization": "Bearer " + os.environ["FLOWGRID_AGENT_TOKEN"],
+    }, timeout=10, trust_env=False) as client:
+        while True:
+            try:
+                await flush(client, queue, size)
+                clock = asyncio.get_running_loop().time()
+                if clock >= next_heartbeat:
+                    response = await client.post("agents/heartbeat", json=queue.stats())
+                    response.raise_for_status()
+                    next_heartbeat = clock + response.json()["heartbeatSeconds"]
+                    response = await client.get("agents/policy")
+                    response.raise_for_status()
+                    policy = response.json()
+                    if policy:
+                        target = os.getenv("FLOWGRID_POLICY_PATH")
+                        engine = Path(__file__).resolve().parents[2] / "plugin/hooks/policy.ts"
+                        status = await asyncio.to_thread(apply_policy, policy, Path(target) if target else None,
+                                                         os.getenv("FLOWGRID_APPROVED_POLICY_SHA256"), engine)
+                        response = await client.post("agents/policy/ack", json={
+                            key: policy[key] for key in ("policyId", "version", "digest")
+                        } | {"status": status})
+                        response.raise_for_status()
+                failures = 0
+                await asyncio.sleep(interval)
+            except (httpx.HTTPError, ValueError, OSError, sqlite3.Error, subprocess.TimeoutExpired) as error:
+                failures += 1
+                code = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+                delay = 60 if code in {401, 403, 429} else min(60, interval * 2 ** min(failures, 8))
+                print(f"uploader retry: {type(error).__name__}; backlog retained", flush=True)
+                await asyncio.sleep(delay + random.random())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
