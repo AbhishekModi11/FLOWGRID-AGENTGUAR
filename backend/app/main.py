@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import re
 from collections import defaultdict
@@ -17,9 +18,11 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from . import database as d
+from .profiling import IngestionProbe, attach, measurements, phase
 from .services import digest
 
 
@@ -36,11 +39,21 @@ async def lifespan(app):
     app.state.heartbeat = integer("HEARTBEAT_SECONDS", 20, 5, 300)
     app.state.retention = integer("EVENT_RETENTION_DAYS", 30, 1, 365)
     dsn = os.getenv("DATABASE_URL")
-    engine = d.engine_for(dsn, integer("DB_POOL_SIZE", 5, 1, 50),
-                          integer("DB_MAX_OVERFLOW", 5, 0, 50)) if dsn else None
+    size = integer("DB_POOL_SIZE", 10, 1, 50)
+    overflow = integer("DB_MAX_OVERFLOW", 0, 0, 50)
+    warm = min(size, integer("DB_POOL_WARM", 10, 0, 50))
+    engine = d.engine_for(dsn, size, overflow) if dsn else None
     app.state.db = async_sessionmaker(engine, expire_on_commit=False) if engine else None
+    if engine and app.state.profile_ingestion:
+        attach(engine)
     app.state.stream_slots = asyncio.Semaphore(64)
     try:
+        if engine and warm and isinstance(engine.pool, AsyncAdaptedQueuePool):
+            # Lease concurrently so each task opens a distinct retained connection.
+            opened = await asyncio.gather(*(engine.connect() for _ in range(warm)), return_exceptions=True)
+            await asyncio.gather(*(conn.close() for conn in opened if not isinstance(conn, BaseException)))
+            if any(isinstance(conn, BaseException) for conn in opened):
+                logging.getLogger(__name__).warning("Database pool warmup incomplete")
         yield
     finally:
         if engine:
@@ -99,19 +112,37 @@ async def dashboard(request: Request, token: Token, db: Db):
     return Principal(row.id, workspace, row.role)
 
 
-async def installation(token: Token, db: Db):
-    hashed = token_hash(token, "fga_")
-    result = await db.execute(select(d.agents.c.id, d.agents.c.workspace_id)
+async def installation_for(token, db, *, lock=False):
+    if measurements.get() is not None:
+        with phase("pool"):
+            connection = await db.connection()
+        measurements.get()["checkedout"] = connection.engine.pool.checkedout()
+    with phase("auth"):
+        hashed = token_hash(token, "fga_")
+        statement = (select(d.agents.c.id, d.agents.c.workspace_id)
                               .join(d.credentials, d.credentials.c.agent_id == d.agents.c.id)
                               .where(d.credentials.c.token_hash == hashed, d.credentials.c.revoked_at.is_(None)))
+        if lock:
+            # Use the exact presented installation credential as the revocation barrier.
+            statement = statement.with_for_update(of=d.credentials)
+        result = await db.execute(statement)
     row = result.first()
     if not row:
         raise HTTPException(401, "invalid_credential")
     return Principal(row.id, row.workspace_id, "agent")
 
 
+async def installation(token: Token, db: Db):
+    return await installation_for(token, db)
+
+
+async def ingestion_installation(token: Token, db: Db):
+    return await installation_for(token, db, lock=True)
+
+
 Dash = Annotated[Principal, Depends(dashboard)]
 Agent = Annotated[Principal, Depends(installation)]
+IngestionAgent = Annotated[Principal, Depends(ingestion_installation)]
 
 
 def require(principal, *roles):
@@ -162,9 +193,10 @@ class RequestLimits:
         return await self.app(scope, replay, send)
 
 
-def create_app():
+def create_app(*, profile_ingestion=False):
     load_dotenv()
     app = FastAPI(title="Flowgrid AgentGuard", version="0.1.0", lifespan=lifespan)
+    app.state.profile_ingestion = profile_ingestion
     origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
     if any(not re.fullmatch(r"https?://[A-Za-z0-9.:-]+", origin) for origin in origins):
         raise ValueError("CORS_ORIGINS must contain explicit origins")
@@ -173,6 +205,8 @@ def create_app():
                            allow_methods=["GET", "POST", "PATCH", "DELETE"],
                            allow_headers=["Authorization", "Content-Type", "X-Workspace-Id", "Last-Event-ID"])
     app.add_middleware(RequestLimits)
+    if profile_ingestion:
+        app.add_middleware(IngestionProbe)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request, _error):

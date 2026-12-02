@@ -1,10 +1,12 @@
 import asyncio
+import math
 import hashlib
 import json
 import os
 import secrets
 import socket
 import sqlite3
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app import database as d
+from app import services
 from app.main import create_app, integer
 from app.schemas import Event, Policy
 from app.services import connection, digest, uid
@@ -160,8 +163,12 @@ def server():
     listening = socket.socket()
     listening.bind(("127.0.0.1", 0))
     port = listening.getsockname()[1]
-    runner = uvicorn.Server(uvicorn.Config(create_app(), log_level="warning", access_log=False))
+    runner = uvicorn.Server(uvicorn.Config(
+        create_app(profile_ingestion=os.getenv("FLOWGRID_PERFORMANCE") == "1"),
+        log_level="warning", access_log=False,
+    ))
     thread = threading.Thread(target=runner.run, kwargs={"sockets": [listening]}, daemon=True)
+    startup = time.perf_counter()
     thread.start()
     try:
         with httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1/", timeout=10, trust_env=False) as client:
@@ -170,6 +177,8 @@ def server():
                     break
                 time.sleep(0.05)
             assert runner.started
+            if os.getenv("FLOWGRID_PERFORMANCE") == "1":
+                print(f"Uvicorn startup to ready, including pool warmup: {time.perf_counter() - startup:.3f} s")
             yield client, accounts
     finally:
         runner.should_exit = True
@@ -291,6 +300,48 @@ def test_concurrent_postgres_batch_retry(server):
 
 
 @pytest.mark.postgres
+def test_publication_cursor_follows_commit_order(server, monkeypatch):
+    client, (dashboard, _) = server
+    first_id, first = enroll(client, dashboard)
+    _, second = enroll(client, dashboard)
+    entered, release = threading.Event(), threading.Event()
+    original = services.publish
+
+    async def delayed_publish(db, workspace, items, **kwargs):
+        if kwargs.get("agent") == first_id:
+            entered.set()
+            if not await asyncio.to_thread(release.wait, 10):
+                raise RuntimeError("Publication test gate timed out")
+        return await original(db, workspace, items, **kwargs)
+
+    monkeypatch.setattr(services, "publish", delayed_publish)
+    earlier_insert, earlier_commit = event("first-insert"), event("first-commit")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, "events/batch", headers=first, json={"events": [earlier_insert]})
+        try:
+            assert entered.wait(5)
+            assert client.post("events/batch", headers=second, json={
+                "events": [earlier_commit],
+            }).json()["inserted"] == 1
+            initial = client.get("events", headers=dashboard).json()
+            assert [item["id"] for item in initial["items"]] == [earlier_commit["eventId"]]
+        finally:
+            release.set()
+        assert pending.result(timeout=10).json()["inserted"] == 1
+    next_page = client.get("events", headers=dashboard, params={"after": initial["nextCursor"]}).json()
+    assert [item["id"] for item in next_page["items"]] == [earlier_insert["eventId"]]
+    with client.stream("GET", "events/stream", headers=dashboard | {"Last-Event-ID": "0"}) as response:
+        stream_lines = response.iter_lines()
+        events = []
+        for line in stream_lines:
+            if line.startswith("data: ") and (data := json.loads(line[6:])).get("eventId"):
+                events.append(data["eventId"])
+            if len(events) == 2:
+                break
+    assert events == [earlier_commit["eventId"], earlier_insert["eventId"]]
+
+
+@pytest.mark.postgres
 def test_live_codex_outbox_to_postgres_and_sse(server, tmp_path):
     evidence = os.getenv("FLOWGRID_NATIVE_RUN")
     if not evidence:
@@ -356,16 +407,23 @@ def test_fifty_agent_workload(server):
         response = client.post("events/batch", headers=credentials[index], json={"events": [
             event(f"load-{index}-{number}") for number in range(5)
         ]})
-        assert response.json()["inserted"] == 5
-        return (time.perf_counter() - started) * 1000
+        elapsed = (time.perf_counter() - started) * 1000
+        timing = dict((key, float(value)) for key, value in (
+            field.split(";dur=") for field in response.headers.get("server-timing", "").split(", ") if field
+        ))
+        return elapsed, response.status_code, response.json().get("inserted"), timing
 
     with client.stream("GET", "events/stream", headers=dashboard) as response:
         stream = response.iter_lines()
         assert next(stream) == "id: 0"
+        cpu = time.process_time()
         start = time.perf_counter()
         with ThreadPoolExecutor(max_workers=10) as pool:
-            times = sorted(pool.map(send, range(50)))
+            results = list(pool.map(send, range(50)))
         total_time = time.perf_counter() - start
+        errors = sum(status != 200 or inserted != 5 for _, status, inserted, _ in results)
+        print(f"ingestion errors {errors}/50; process CPU {time.process_time() - cpu:.3f}s")
+        assert errors == 0
         deliveries = []
         for line in stream:
             if line == "event: session.started":
@@ -374,7 +432,31 @@ def test_fifty_agent_workload(server):
                     break
         assert len(deliveries) == 250
     print(f"50 agents / 250 events / batch 5 / concurrency 10 / {250 / total_time:.1f} events/s / "
-          f"ingestion p95 {times[47]:.1f} ms / full burst and SSE drain {deliveries[-1]:.3f} s")
+          f"{50 / total_time:.1f} requests/s / full burst and SSE drain {deliveries[-1]:.3f} s")
+
+    def percentiles(values):
+        ordered = sorted(values)
+        return "/".join(f"{ordered[math.ceil(len(ordered) * percentile) - 1]:.3f}"
+                        for percentile in (0.50, 0.95, 0.99))
+
+    print(f"ingestion p50/p95/p99 ms: {percentiles([row[0] for row in results])}")
+    samples = [row[3] for row in results]
+    for key in sorted(set().union(*samples)):
+        print(f"{key} p50/p95/p99: {percentiles([sample.get(key, 0) for sample in samples])}")
+    if os.name == "nt":
+        rss = subprocess.check_output(["powershell", "-NoProfile", "-Command",
+                                       f"(Get-Process -Id {os.getpid()}).WorkingSet64"], text=True)
+        print(f"Python process working set after burst: {int(rss) / 1024**2:.1f} MiB")
+    cursor = 0
+    seen = set()
+    for _ in range(3):
+        page = client.get("events", headers=dashboard, params={"limit": 100, "after": cursor}).json()
+        for item in page["items"]:
+            assert item["sequence"] > cursor
+            cursor = item["sequence"]
+            seen.add(item["id"])
+        assert page["nextCursor"] == cursor
+    assert len(seen) == 250
 
     samples = []
     with client.stream("GET", "events/stream", headers=dashboard) as response:
@@ -389,3 +471,16 @@ def test_fifty_agent_workload(server):
             assert any(line == "event: session.started" for line in lines)
             samples.append((time.perf_counter() - acknowledged) * 1000)
     print(f"SSE HTTP-ack-to-receive p95 {sorted(samples)[18]:.1f} ms across 20 serial samples")
+
+    incident_samples, retry_samples = [], []
+    for number in range(20):
+        blocked = pre(f"profile-incident-{number}")
+        for expected, stage, samples in ((1, "incidents", incident_samples), (0, "dedup", retry_samples)):
+            response = client.post("events/batch", headers=credentials[0], json={"events": [blocked]})
+            assert response.json()["inserted"] == expected
+            for field in response.headers["server-timing"].split(", "):
+                key, value = field.split(";dur=")
+                if key == stage:
+                    samples.append(float(value))
+    print(f"separate incident creation p50/p95/p99 ms: {percentiles(incident_samples)}")
+    print(f"separate persisted retry dedup p50/p95/p99 ms: {percentiles(retry_samples)}; duplicates 0")

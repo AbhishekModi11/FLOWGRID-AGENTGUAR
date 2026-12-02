@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from .profiling import phase
 
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_.-]{1,64}$")]
@@ -75,6 +76,12 @@ class Event(Strict):
 
 class Batch(Strict):
     events: Annotated[list[Event], Field(min_length=1, max_length=100)]
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def profile_validation(cls, value, handler):
+        with phase("validate"):
+            return handler(value)
 
 
 class Enrollment(Strict):

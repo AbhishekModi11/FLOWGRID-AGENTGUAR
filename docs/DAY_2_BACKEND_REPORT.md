@@ -1,5 +1,7 @@
 # Day 2 Phase A backend report
 
+Phase 2A.1 supersedes the original loopback latency result below. Its two optimized workload runs measured 163.2 ms and 114.0 ms ingestion p95, against a re-profiled baseline of 453.3 ms p95. All 13 backend tests and 26 Day 1 tests passed, including the live native outbox recovery and the commit-order regression. The [performance report](PERFORMANCE_REPORT.md) records stage measurements and limits. REST and SSE contracts remain available to the future frontend. Neon and Docker verification remain open.
+
 ## Scope and implementation
 
 FastAPI, Pydantic, SQLAlchemy async, asyncpg, Alembic, Uvicorn, HTTPX, Pytest, and Ruff were installed in the repository-local environment under Python 3.14.3. Pinned versions and transitive dependencies are captured in `backend/requirements.lock`. The implementation keeps policy enforcement inside the verified TypeScript plugin. A separate Python uploader owns delivery and operator-approved policy synchronization.

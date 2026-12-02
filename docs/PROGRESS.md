@@ -1,5 +1,12 @@
 # Project progress
 
+## Phase 2A.1
+
+- Profiled the 50-agent workload and found workspace publication contention and connection acquisition were the main sources of tail latency.
+- Moved event writes and projections ahead of the workspace lock, combined cursor and SSE writes, and warmed the bounded direct connection pool. Commit durability stayed enabled.
+- Repeated the native Windows MXC gate. The ordinary patch changed its fixture, the protected hash remained unchanged, and the sandbox-only control wrote the same protected basename.
+- The profiled optimized run met the local 200 ms p95 ingestion target. See the [performance report](PERFORMANCE_REPORT.md) for the comparison, cloud limits, and regression coverage.
+
 ## 2026-12-03
 
 - Phase 2A added the async FastAPI backend and a separate SQLite uploader. PostgreSQL migrations were verified on a disposable 17.10.0 instance on loopback.

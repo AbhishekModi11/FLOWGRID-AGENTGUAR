@@ -50,6 +50,7 @@ tools = table("tool_calls", ref("agent_id", "agents.id", primary=True), key(),
               Column("execution_status", String(20)), utc("decision_at", nullable=True),
               utc("execution_at", nullable=True), Column("category", String(8)))
 events = table("events", Column("sequence", BigInteger, Identity(), primary_key=True),
+               Column("published_sequence", BigInteger),
                ref("agent_id", "agents.id"), Column("id", String(64), nullable=False),
                Column("session_id", String(64), nullable=False), Column("tool_call_id", String(64)),
                Column("kind", String(24), nullable=False), utc("occurred_at"), utc("received_at", default=True),
@@ -97,6 +98,7 @@ Index("ix_agents_workspace", agents.c.workspace_id, agents.c.id)
 Index("ix_sessions_recent", sessions.c.agent_id, sessions.c.first_seen)
 Index("ix_tool_session", tools.c.agent_id, tools.c.session_id)
 Index("ix_events_agent_sequence", events.c.agent_id, events.c.sequence)
+Index("ix_events_agent_published", events.c.agent_id, events.c.published_sequence)
 Index("ix_events_session", events.c.agent_id, events.c.session_id)
 Index("ix_events_tool", events.c.agent_id, events.c.tool_call_id)
 Index("ix_events_time", events.c.received_at, events.c.occurred_at)

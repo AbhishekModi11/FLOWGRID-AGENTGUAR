@@ -11,7 +11,8 @@ from sqlalchemy import case, cast, func, select, update, BigInteger
 from sqlalchemy.dialects.postgresql import insert
 
 from . import database as d
-from .main import Agent, Dash, Db, require, session_scope, sse
+from .main import Agent, Dash, Db, IngestionAgent, require, session_scope, sse
+from .profiling import response_ready
 from .schemas import (
     Acknowledgment, Batch, BatchReceipt, Enrollment, EnrollmentReceipt, EventPage,
     Evidence, Heartbeat, HeartbeatReceipt, PolicyDelivery, PolicyWrite, STAGES,
@@ -75,9 +76,9 @@ async def register(data: Enrollment, principal: Dash, db: Db):
 @router.delete("/agents/{agent_id}/credential", status_code=204)
 async def revoke(agent_id: str, principal: Dash, db: Db):
     require(principal, "admin")
-    await db.execute(select(d.workspaces.c.id).where(d.workspaces.c.id == principal.workspace).with_for_update())
     agent = await one(db, select(d.agents).where(d.agents.c.id == agent_id, d.agents.c.workspace_id == principal.workspace))
     await db.execute(update(d.credentials).where(d.credentials.c.agent_id == agent_id).values(revoked_at=now()))
+    await db.execute(select(d.workspaces.c.id).where(d.workspaces.c.id == principal.workspace).with_for_update())
     await db.execute(update(d.agents).where(d.agents.c.id == agent_id)
                      .values(metadata=agent["metadata"] | {"revoked": True}))
     await audit(db, principal.workspace, principal.subject, "agent.revoked", agent_id)
@@ -148,15 +149,19 @@ async def get_agent(agent_id: str, request: Request, principal: Dash, db: Db):
 
 
 @router.post("/events/batch", response_model=BatchReceipt)
-async def batch(data: Batch, principal: Agent, db: Db):
-    return await ingest(db, principal.workspace, principal.subject, data.events)
+async def batch(data: Batch, principal: IngestionAgent, db: Db):
+    result = await ingest(db, principal.workspace, principal.subject, data.events)
+    response_ready()
+    return result
 
 
 @router.get("/events", response_model=EventPage)
 async def get_events(principal: Dash, db: Db, after: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
                      limit: Limit = 50):
-    result = await rows(db, scoped(d.events, principal.workspace).where(d.events.c.sequence > after)
-                        .order_by(d.events.c.sequence).limit(limit))
+    columns = [column for column in d.events.c if column.name not in {"sequence", "published_sequence"}]
+    result = await rows(db, scoped(d.events, principal.workspace).with_only_columns(
+        *columns, d.events.c.published_sequence.label("sequence"),
+    ).where(d.events.c.published_sequence > after).order_by(d.events.c.published_sequence).limit(limit))
     return {"items": result, "nextCursor": result[-1]["sequence"] if result else after}
 
 
