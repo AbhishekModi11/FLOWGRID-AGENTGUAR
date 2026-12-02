@@ -11,3 +11,13 @@
 | T07 Incidents | [Workflow](../plugin/hooks/incidents.ts), [store](../plugin/hooks/store.ts) | Native denial generated an incident. Direct tests cover ordered, persistent evidence-backed transitions and escalation. |
 | T08 Telemetry | [Event schema and writer](../plugin/hooks/store.ts) | Production native events and direct writer failure injection. No external event transmission. |
 | T09 Validation | [Direct tests](../tests/production.test.mjs), [baseline contract cases](../tests/canary_contract.test.mjs), [native gate](../tests/live_canary.py) | Test counts, performance, and remaining native gaps in the report. |
+
+## Day 2 Phase A
+
+| Requirement | Implementation and evidence |
+| --- | --- |
+| Configuration and PostgreSQL | [Database model](../backend/app/database.py), [migration 0001](../backend/migrations/versions/0001_initial.py), [migration 0002](../backend/migrations/versions/0002_relationships.py), and [schema report](DATABASE_SCHEMA.md) |
+| Enrollment, sessions, policy, incidents and analytics | [Routes](../backend/app/routes.py), [scoped authentication](../backend/app/main.py), [API contract](API_CONTRACT.md) |
+| Redacted idempotent ingestion and offline retry | [Ingestion transaction](../backend/app/services.py), [outbox uploader](../backend/app/uploader.py), and actual native-to-PostgreSQL check |
+| Authorized stream and replay | [Runtime stream](../backend/app/routes.py), [realtime protocol](REALTIME_PROTOCOL.md), and authenticated delivery, replay and isolation tests |
+| Readiness and performance | [Backend tests](../backend/tests/test_backend.py), [performance report](PERFORMANCE_REPORT.md), [Phase 2A report](DAY_2_BACKEND_REPORT.md) |

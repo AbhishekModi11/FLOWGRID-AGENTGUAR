@@ -68,3 +68,27 @@ codex logout
 ```
 
 See the [project requirements](docs/PRODUCT_REQUIREMENTS.md), [security architecture](docs/SECURITY_ARCHITECTURE.md), [traceability matrix](docs/TRACEABILITY.md), and [Day 1 report](docs/DAY_1_REPORT.md).
+
+## Phase 2A backend
+
+From the repository root in PowerShell:
+
+```powershell
+Set-Location backend
+python -m venv .venv
+.venv/Scripts/python -m pip install --only-binary=:all: --cache-dir .cache/pip -r requirements.lock
+Copy-Item .env.example .env
+```
+
+Edit the ignored `.env` with the direct endpoint of an authorized Neon database. Use a PostgreSQL URL with `sslmode=verify-full`. Set `MIGRATION_DATABASE_URL` if migrations use a different role or direct endpoint. An isolated local database can use a loopback URL with `sslmode=disable`.
+
+```powershell
+.venv/Scripts/alembic upgrade head
+.venv/Scripts/alembic check
+.venv/Scripts/python -m app.admin bootstrap
+.venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Save the dashboard setup credential in an authorized secret store. Register an agent using the dashboard credential and workspace ID, then store the returned installation credential separately. Start the uploader in a separate shell from the same backend directory with `FLOWGRID_API_URL`, `FLOWGRID_AGENT_TOKEN`, and `FLOWGRID_STATE_DIR` set. Start it with `.venv/Scripts/python -m app.uploader`. Keep these variables out of the Codex hook process and shell history. Set `FLOWGRID_APPROVED_POLICY_SHA256` and `FLOWGRID_POLICY_PATH` only when approving a specific policy digest for activation.
+
+OpenAPI is available at `/openapi.json` and `/docs`. See the [API contract](docs/API_CONTRACT.md), [SSE protocol](docs/REALTIME_PROTOCOL.md), and [Phase 2A report](docs/DAY_2_BACKEND_REPORT.md).

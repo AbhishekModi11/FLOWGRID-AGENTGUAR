@@ -2,7 +2,7 @@
 
 Work inside this repository. Read the [current status](docs/PROGRESS.md), [phase gates](docs/DEVELOPMENT_PHASES.md), and [decision log](docs/DECISIONS.md) before starting work.
 
-- Obtain approval for the relevant phase before implementing features. Day 1 authorizes the native plugin and local engine. Prove native enforcement against isolated canaries before expanding the engine.
+- Obtain approval for the relevant phase before implementing features. Day 2 Phase A authorizes backend and uploader work. Preserve the verified native plugin design and keep frontend work in its separately approved phase.
 - Keep the three-day MVP focused on verified Codex paths. Record blockers as soon as they are discovered. Record implementation and test progress only when supported by evidence.
 - Keep global Codex configuration, unrelated projects, and unrelated credentials outside the task. Obtain explicit approval for sensitive configuration changes. Commit verified milestones only, and push only to an existing authorized remote.
 - Enforce policy locally before supported actions run. Retain native sandbox restrictions and least privilege. Keep the incident workflow subordinate to policy.

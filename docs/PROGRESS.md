@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-03
+
+- Phase 2A added the async FastAPI backend and a separate SQLite uploader. PostgreSQL migrations were verified on a disposable 17.10.0 instance on loopback.
+- Fresh native MXC canary outboxes produced 11 committed backend events, one linked incident, and one observed execution. The outage check retained the outboxes for retry. Authenticated SSE and REST exposed the committed records.
+- The local 50-agent run missed the ingestion latency target. Neon and Docker deployment verification remain open. See the [Phase 2A report](DAY_2_BACKEND_REPORT.md).
+
 ## 2026-12-02
 
 - Confirmed the isolated Codex login and reproduced the native read-only patch rejection after AgentGuard allowed the call.
@@ -18,6 +24,6 @@
 | Item | Effect |
 | --- | --- |
 | Docker Desktop Linux engine endpoint unavailable in preflight | Local container-based services remain blocked until the engine is available or a database alternative is approved. |
-| Local PostgreSQL executables absent from PATH in preflight | Native local PostgreSQL availability is unverified. Neon and the storage approach remain proposals. |
+| Neon credentials absent | The local PostgreSQL test instance verified schema and ingestion. Neon-specific connectivity remains unverified. |
 | Native coverage beyond verified patch path | Shell, MCP, and operational approval behavior require separate native acceptance cases. |
-| Remote ingestion and dashboard pending | Day 2 remains outside this work. |
+| Dashboard pending | Phase 2A exposes REST and SSE. Frontend work requires its own phase. |
