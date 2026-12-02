@@ -1,13 +1,13 @@
 # Day 1 traceability
 
-| Task | Implementation or source | Verification |
+| Task | Implementation | Verification evidence |
 | --- | --- | --- |
-| T01 Knowledge base | [Repository instructions](../AGENTS.md) and existing specifications | Traceability and Day 1 report |
-| T02 Native integration | [Manifest](../plugin/.codex-plugin/plugin.json), [hooks](../plugin/hooks/hooks.json), [canary handler](../plugin/hooks/canary.ts) | App Server reported four enabled and trusted plugin hooks. |
-| T03 Live enforcement | [Native runner](../tests/live_canary.py) | AG-01 and AG-02. The isolated Codex CLI must authenticate first. |
-| T04 Policy engine | Minimal canary rule | Full rule set gated on T03. |
-| T05 Security and privacy | Canary evidence excludes input and result bodies. | [Hook contract checks](../tests/canary_contract.test.mjs). Full privacy checks gated on T03. |
-| T06 Behavior monitoring | Canary lifecycle and call correlation | Full monitoring gated on T03. |
-| T07 Incidents | [Resolution specification](RESOLUTION_WORKFLOW.md) | AG-11 pending. |
-| T08 Telemetry | Ignored local canary evidence | Versioned production events gated on T03. |
-| T09 Validation | [Acceptance definitions](TEST_CASES.md) | Direct tests and native registration checks are distinct from the live canary run. |
+| T01 Knowledge base | [Repository instructions](../AGENTS.md), [requirements](PRODUCT_REQUIREMENTS.md), [report](DAY_1_REPORT.md) | Existing design and specifications preserved. |
+| T02 Native integration | [Plugin manifest](../plugin/.codex-plugin/plugin.json), [hook definitions](../plugin/hooks/runtime.json), [Codex adapter](../plugin/hooks/runtime.ts) | Six trusted registrations. Native start, pre-tool, post-tool, end, and model telemetry observed in the live gate. Permission input tested directly. |
+| T03 Live enforcement | [Canary runner](../tests/live_canary.py) | Allowed edit, denied protected edit, and same-target native sandbox control. File hashes and correlated IDs in the report. |
+| T04 Policies | [Engine](../plugin/hooks/policy.ts), [defaults](../plugin/policy/default.json) | Policy validation, deny precedence, shell grammar, sensitive paths, boundaries, junctions, and tool authorization. |
+| T05 Privacy | [Codex adapter](../plugin/hooks/runtime.ts), [store](../plugin/hooks/store.ts) | Synthetic secrets omitted. Strict event field allowlist and hashed identifiers checked directly. |
+| T06 Monitoring | [Codex adapter](../plugin/hooks/runtime.ts), [store](../plugin/hooks/store.ts) | Concurrent sessions, equivalent repeats, duplicate handling, budget decision, and observed live model usage. |
+| T07 Incidents | [Workflow](../plugin/hooks/incidents.ts), [store](../plugin/hooks/store.ts) | Native denial generated an incident. Direct tests cover ordered, persistent evidence-backed transitions and escalation. |
+| T08 Telemetry | [Event schema and writer](../plugin/hooks/store.ts) | Production native events and direct writer failure injection. No external event transmission. |
+| T09 Validation | [Direct tests](../tests/production.test.mjs), [baseline contract cases](../tests/canary_contract.test.mjs), [native gate](../tests/live_canary.py) | Test counts, performance, and remaining native gaps in the report. |
