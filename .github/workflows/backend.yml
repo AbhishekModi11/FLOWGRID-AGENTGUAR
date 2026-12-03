@@ -30,3 +30,5 @@ jobs:
       - run: ruff check . && alembic upgrade head && alembic check && pytest -q
         working-directory: backend
       - run: npm --prefix plugin ci --ignore-scripts && npm --prefix plugin test
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run lint && npm --prefix frontend run typecheck && npm --prefix frontend test && npm --prefix frontend run build

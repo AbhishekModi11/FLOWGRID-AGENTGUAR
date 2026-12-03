@@ -6,7 +6,7 @@ const colors=["#69cba4","#ee83a6","#a69af1","#7ab8f5","#f4bb72","#71ced8"];
 function Chart({title,rows}:{title:string;rows:[string,number][]}){
  const data=rows.map(([name,value])=>({name,value}));
  return <section className="panel chart"><div className="panel-title"><h2>{title}</h2><BarChart3 size={18}/></div>
- {data.some(item=>item.value>0)?<ResponsiveContainer width="100%" height={175} initialDimension={{width:420,height:175}}>
+ {data.some(item=>item.value>0)?<ResponsiveContainer width="100%" height={175}>
  <BarChart data={data} accessibilityLayer margin={{top:8,right:8,bottom:4,left:-20}}>
  <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="#e5e6f4"/><XAxis dataKey="name" tick={{fill:"#52597a",fontSize:11}} tickLine={false} axisLine={false}/><YAxis allowDecimals={false} tick={{fill:"#52597a",fontSize:11}} tickLine={false} axisLine={false}/>
  <Tooltip cursor={{fill:"#f2effe"}}/><Bar dataKey="value" name="Records" radius={[6,6,0,0]} isAnimationActive={false}>{data.map((r,i)=><Cell key={r.name} fill={colors[i%colors.length]}/>)}</Bar></BarChart></ResponsiveContainer>:<p className="empty">No records in this category.</p>}

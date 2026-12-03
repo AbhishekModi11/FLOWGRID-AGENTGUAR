@@ -5,7 +5,8 @@ export const sessionName = "flowgrid_dashboard";
 const loopback = new Set(["localhost","127.0.0.1","[::1]"]);
 export function backend(){
  const url = new URL(process.env.FLOWGRID_BACKEND_URL ?? "http://127.0.0.1:8000");
- if ((url.protocol!=="https:" && !(url.protocol==="http:" && loopback.has(url.hostname))) || url.username || url.password || url.pathname!=="/" || url.search || url.hash) throw Error("Invalid backend origin");
+ const composeNetwork=process.env.FLOWGRID_COMPOSE_NETWORK==="1" && url.origin==="http://backend:8000";
+ if ((url.protocol!=="https:" && !(url.protocol==="http:" && loopback.has(url.hostname)) && !composeNetwork) || url.username || url.password || url.pathname!=="/" || url.search || url.hash) throw Error("Invalid backend origin");
  return url.origin;
 }
 export async function session(){

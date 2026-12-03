@@ -222,7 +222,10 @@ def create_app(*, profile_ingestion=False):
 
     @app.get("/health/ready")
     async def ready(db: Db):
-        await db.execute(text("SELECT 1 FROM stream LIMIT 1"))
+        try:
+            await db.execute(text("SELECT 1 FROM stream LIMIT 1"))
+        except (SQLAlchemyError, OSError, TimeoutError):
+            raise HTTPException(503, "database_unavailable") from None
         return {"status": "ready"}
 
     from .routes import router

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { inspect, evaluate, invocationIdentity, validatePolicy } from './policy.ts';
+import { inspect, evaluateWithBaseline, invocationIdentity, validatePolicy } from './policy.ts';
 import { openStore, writeEvent } from './store.ts';
 import type { Event } from './store.ts';
 import { recommendations } from './incidents.ts';
@@ -71,9 +71,10 @@ function run() {
       if (!root || !isAbsolute(root)) throw Error('missing-workspace-root');
       const policyPath = process.env.FLOWGRID_POLICY_PATH;
       if (policyPath && !isAbsolute(policyPath)) throw Error('invalid-policy-path');
-      const text = readFileSync(policyPath || new URL('../policy/default.json', import.meta.url), 'utf8');
-      if (text.length > 128 * 1024) throw Error('oversized-policy');
-      const policy = validatePolicy(JSON.parse(text));
+      const baseline = validatePolicy(JSON.parse(readFileSync(new URL('../policy/default.json', import.meta.url), 'utf8')));
+      const text = policyPath ? readFileSync(policyPath, 'utf8') : null;
+      if (text !== null && text.length > 128 * 1024) throw Error('oversized-policy');
+      const policy = text === null ? baseline : validatePolicy(JSON.parse(text));
       const action = inspect(String(input.tool_name), input.tool_input);
       event.actionCategory = action.category;
       const fingerprint = hash(stable(invocationIdentity(action, input.tool_input, root, String(input.cwd))));
@@ -87,7 +88,7 @@ function run() {
           'SELECT count(*) AS n FROM calls WHERE session = ? AND fingerprint = ? AND time >= ?',
         ).get(sessionId, fingerprint, now - windowMs)!.n);
         // Re-evaluate retries under current policy without double-counting the same call.
-        const result = evaluate(policy, action, root, String(input.cwd), {
+        const result = evaluateWithBaseline(baseline, policy, action, root, String(input.cwd), {
           total: total - Number(Boolean(prior)),
           repeats: window => repeats(window) - Number(Boolean(prior && Number(prior.time) >= now - window)),
         });

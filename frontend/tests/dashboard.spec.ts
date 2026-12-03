@@ -10,12 +10,22 @@ const screenshot=path.resolve("../docs/screenshots");
 const enabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&!!process.env.FLOWGRID_NATIVE_RUN;
 let service:ChildProcess|undefined;
 async function start(){
- service=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],{cwd:backend,stdio:"ignore",windowsHide:true});
- for(let i=0;i<60;i++){
-  if(await fetch("http://127.0.0.1:8000/health/ready").then(r=>r.ok).catch(()=>false))return;
+ const child=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],{cwd:backend,stdio:["ignore","ignore","pipe"],windowsHide:true});
+ service=child;
+ let diagnostic="unavailable";
+ child.stderr?.on("data",chunk=>{
+  const message=String(chunk);
+  if(/10048|address already in use/i.test(message))diagnostic="port in use";
+  else if(/application startup failed/i.test(message))diagnostic="application startup failed";
+ });
+ child.on("error",()=>{diagnostic="process launch failed";});
+ const deadline=Date.now()+45000;
+ while(Date.now()<deadline){
+  if(child.exitCode!==null||child.signalCode!==null)throw Error(`Disposable backend exited during startup (${diagnostic})`);
+  if(await fetch("http://127.0.0.1:8000/health/ready",{signal:AbortSignal.timeout(2000)}).then(r=>r.ok).catch(()=>false))return;
   await new Promise(resolve=>setTimeout(resolve,150));
  }
- throw Error("Disposable backend failed readiness");
+ throw Error(`Disposable backend failed readiness (${diagnostic})`);
 }
 async function stop(){
  const child=service;service=undefined;
@@ -75,6 +85,7 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  });
  console.log("Browser performance sample",JSON.stringify(sample));
  await page.screenshot({path:path.join(screenshot,"command-center.png"),fullPage:true,animations:"disabled"});
+ await page.emulateMedia({reducedMotion:"reduce"});
  await page.getByRole("link",{name:"Incidents",exact:true}).first().click();
  await page.getByRole("button",{name:/protected/i}).click();
  await expect(page.getByRole("heading",{name:"Resolution workflow"})).toBeVisible();
@@ -100,6 +111,9 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  expect(ack.ok).toBe(true);
  await page.getByRole("button",{name:"Refresh acknowledgments"}).click();
  await expect(page.getByText("rejected",{exact:true})).toBeVisible();
+ execFileSync(python,[fixture,"apply-policy"],{env:{...process.env,FLOWGRID_TEST_AGENT_TOKEN:registered.credential,
+  FLOWGRID_TEST_POLICY_DIGEST:assigned.digest}});
+ await expect(page.getByText("applied",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Canary guard"}).click();
  await expect(page.getByRole("heading",{name:"Version history"})).toBeVisible();
  await page.screenshot({path:path.join(screenshot,"policies.png"),fullPage:true,animations:"disabled"});
@@ -118,11 +132,19 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  const mobilePage=await mobile.newPage();await mobilePage.goto("/");await login(mobilePage,account.workspace,account.viewer);
  await expect(mobilePage.getByRole("button",{name:/1 Blocked decisions/i})).toBeVisible();
  expect(await mobilePage.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await expect(mobilePage.getByRole("application")).toBeVisible();
+ expect(await mobilePage.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
  await mobilePage.screenshot({path:path.join(screenshot,"mobile.png"),fullPage:true,animations:"disabled"});
  await mobilePage.getByRole("button",{name:"Toggle navigation"}).click();await mobilePage.getByRole("link",{name:"Policies",exact:true}).click();
  await expect(mobilePage.getByRole("heading",{name:"Policy library"})).toBeVisible();
  await expect(mobilePage.getByRole("button",{name:"Create policy"})).toHaveCount(0);
  expect((await mobilePage.request.post("/api/gateway/policies",{headers:{Origin:"http://127.0.0.1:3000"},data:{}})).status()).toBe(403);
  await mobile.close();
+ await page.getByRole("button",{name:/^Workspace /}).click();
+ await page.getByRole("button",{name:"Switch workspace",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Command center"})).toBeVisible();
+ await page.getByRole("button",{name:"Sign out",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Open command center"})).toBeVisible();
+ expect((await page.request.get("/api/gateway/agents")).status()).toBe(401);
  expect(errors).toEqual([]);
 });

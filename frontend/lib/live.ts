@@ -18,8 +18,15 @@ export function useFeed(workspace:string){
    keys.forEach(key=>pending.add(key));
    if(!scheduled)scheduled=setTimeout(()=>{
     scheduled=undefined;
-    for(const key of pending)void cache.invalidateQueries({queryKey:[workspace,key]});
+    const keys=[...pending];
     pending.clear();
+    void Promise.all(keys.map(async key=>{
+     // A first snapshot already in flight can predate this commit. Drop it
+     // before refreshing so it cannot consume the invalidation.
+     const queryKey=[workspace,key];
+     await cache.cancelQueries({queryKey});
+     if(!signal.aborted)await cache.invalidateQueries({queryKey});
+    }));
    },300);
   };
   const snapshot=()=>refresh("overview","agents","sessions","events","incidents","policies","approvals");

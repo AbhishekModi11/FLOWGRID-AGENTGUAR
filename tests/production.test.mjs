@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { evaluate, inspect, validatePolicy } from '../plugin/hooks/policy.ts';
+import { evaluate, evaluateWithBaseline, inspect, validatePolicy } from '../plugin/hooks/policy.ts';
 import { advance, stages } from '../plugin/hooks/incidents.ts';
 import { advanceIncident } from '../plugin/hooks/store.ts';
 
@@ -19,6 +19,15 @@ const patch = command => inspect('apply_patch', { command });
 const shell = command => inspect('Bash', { command });
 const edit = path => '*** Begin Patch\n*** Update File: ' + path + '\n@@\n-before\n+after\n*** End Patch';
 const decide = (action, config = policy, counts = measurements) => evaluate(config, action, root, root, counts);
+
+test('an approved overlay cannot remove baseline file or budget restrictions', () => {
+  const overlay = {version: 'integration-overlay', rules: policy.rules.filter(rule => rule.kind === 'tool')};
+  const protectedAction = patch(edit('protected-canary.txt'));
+  assert.equal(evaluate(overlay, protectedAction, root, root, measurements).decision, 'allow');
+  assert.equal(evaluateWithBaseline(policy, overlay, protectedAction, root, root, measurements).reason, 'protected');
+  const overBudget = {total: 200, repeats: () => 0};
+  assert.equal(evaluateWithBaseline(policy, overlay, patch(edit('ordinary.txt')), root, root, overBudget).reason, 'budget');
+});
 
 function fixture() {
   const path = join(root, 'tests', '.day1-live', 'production-tests', randomUUID());

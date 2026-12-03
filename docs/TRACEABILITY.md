@@ -23,3 +23,13 @@ Phase 2B coverage is recorded in the [frontend report](DAY_2_FRONTEND_REPORT.md)
 | Redacted idempotent ingestion and offline retry | [Ingestion transaction](../backend/app/services.py), [outbox uploader](../backend/app/uploader.py), and actual native-to-PostgreSQL check |
 | Authorized stream and replay | [Runtime stream](../backend/app/routes.py), [realtime protocol](REALTIME_PROTOCOL.md), and authenticated delivery, replay and isolation tests |
 | Readiness and performance | [Backend tests](../backend/tests/test_backend.py), [performance report](PERFORMANCE_REPORT.md), [Phase 2A report](DAY_2_BACKEND_REPORT.md) |
+
+## Day 2 Phase C
+
+| Requirement | Implementation and evidence |
+| --- | --- |
+| Windows lifecycle and delivery | [PowerShell script](../deployment/flowgrid.ps1), [demo guide](DEMO_GUIDE.md), [deployment readiness](DEPLOYMENT_READINESS.md) |
+| Browser and orbital performance | [Browser regression](../frontend/tests/dashboard.spec.ts), [SSE refresh](../frontend/lib/live.ts), [performance report](FRONTEND_PERFORMANCE.md) |
+| Native enforcement | [Phase 2C canaries](../tests/native_phase2c.py), [enforcement coverage](ENFORCEMENT_COVERAGE.md) |
+| Resolution and policy activation | [Backend integration tests](../backend/tests/test_phase2c.py), [policy synchronizer](../backend/app/uploader.py), [baseline policy](../plugin/hooks/runtime.ts) |
+| Security, recovery and benchmark | [Security audit](SECURITY_AUDIT.md), [integration report](DAY_2_INTEGRATION_REPORT.md), [backend tests](../backend/tests/test_backend.py) |

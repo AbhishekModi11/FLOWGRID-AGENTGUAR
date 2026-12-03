@@ -85,11 +85,11 @@ Edit the ignored `.env` with the direct endpoint of an authorized Neon database.
 ```powershell
 .venv/Scripts/alembic upgrade head
 .venv/Scripts/alembic check
-.venv/Scripts/python -m app.admin bootstrap
+$setupResult = & .venv/Scripts/python -m app.admin bootstrap
 .venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Save the dashboard setup credential in an authorized secret store. Register an agent using the dashboard credential and workspace ID, then store the returned installation credential separately. Start the uploader in a separate shell from the same backend directory with `FLOWGRID_API_URL`, `FLOWGRID_AGENT_TOKEN`, and `FLOWGRID_STATE_DIR` set. Start it with `.venv/Scripts/python -m app.uploader`. Keep these variables out of the Codex hook process and shell history. Set `FLOWGRID_APPROVED_POLICY_SHA256` and `FLOWGRID_POLICY_PATH` only when approving a specific policy digest for activation.
+`$setupResult` contains the workspace ID and dashboard credential. Transfer the credential to the authorized secret store without printing the variable, then remove the variable. Register an agent using the dashboard credential and workspace ID, and store the returned installation credential separately. Start the uploader in a separate shell from the same backend directory with `FLOWGRID_API_URL`, `FLOWGRID_AGENT_TOKEN`, and `FLOWGRID_STATE_DIR` set. Start it with `.venv/Scripts/python -m app.uploader`. Keep these variables out of the Codex hook process and shell history. Set `FLOWGRID_APPROVED_POLICY_SHA256` and `FLOWGRID_POLICY_PATH` only when approving a specific policy digest for activation.
 
 OpenAPI is available at `/openapi.json` and `/docs`. See the [API contract](docs/API_CONTRACT.md), [SSE protocol](docs/REALTIME_PROTOCOL.md), and [Phase 2A report](docs/DAY_2_BACKEND_REPORT.md).
 
@@ -110,3 +110,7 @@ Open http://127.0.0.1:3000 and sign in with the workspace ID and dashboard crede
 For verification run `npm run lint`, `npm run typecheck`, and `npm test`. The Playwright integration expects an authorized disposable `DATABASE_URL`, `FLOWGRID_TEST_DATABASE=1`, and `FLOWGRID_NATIVE_RUN` pointing to a fresh successful `tests/live_canary.py run` directory. With local ports 3000 and 8000 free, run `npm run test:e2e`. The default browser is installed Microsoft Edge. Set `FLOWGRID_TEST_BROWSER=chrome` to use Chrome instead.
 
 See [frontend architecture](docs/FRONTEND_ARCHITECTURE.md), [integration](docs/FRONTEND_API_INTEGRATION.md), and the [Phase 2B report](docs/DAY_2_FRONTEND_REPORT.md).
+
+## Local Windows integration
+
+After preparing the backend and building the frontend, run `.\deployment\flowgrid.ps1 Start` from the repository root. It checks the configured PostgreSQL database, applies migrations and starts the loopback dashboard. Use the [demo guide](docs/DEMO_GUIDE.md) to exercise native canaries, attach an uploader or stop the owned services.

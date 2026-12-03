@@ -100,6 +100,18 @@ def ack_response(queue, records, response):
     return len(expected)
 
 
+def replace_policy(target, payload):
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as file:
+        temporary = Path(file.name)
+        file.write(payload)
+        file.flush()
+        os.fsync(file.fileno())
+    try:
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def apply_policy(policy, target, approved, engine):
     # Reuse the TypeScript validator before atomically replacing the active file.
     payload = policy["configurationText"].encode("utf-8")
@@ -116,18 +128,37 @@ def apply_policy(policy, target, approved, engine):
         return "rejected"
     if not target.is_absolute() or target.is_symlink():
         raise ValueError("invalid_policy_destination")
-    if target.exists() and target.read_bytes() == payload:
-        return "applied"
-    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as file:
-        temporary = Path(file.name)
-        file.write(payload)
-        file.flush()
-        os.fsync(file.fileno())
-    try:
-        os.replace(temporary, target)
-    finally:
-        temporary.unlink(missing_ok=True)
+    if not target.exists() or target.read_bytes() != payload:
+        replace_policy(target, payload)
     return "applied"
+
+
+async def sync_policy(client, target, approved, engine):
+    response = await client.get("agents/policy")
+    response.raise_for_status()
+    policy = response.json()
+    if policy is None:
+        return None
+    approved_target = target is not None and approved == policy["digest"]
+    if approved_target and (not target.is_absolute() or target.is_symlink()):
+        raise ValueError("invalid_policy_destination")
+    previous = target.read_bytes() if approved_target and target.is_file() else None
+    status = await asyncio.to_thread(apply_policy, policy, target, approved, engine)
+    try:
+        response = await client.post("agents/policy/ack", json={
+            key: policy[key] for key in ("policyId", "version", "digest")
+        } | {"status": status})
+        response.raise_for_status()
+    except httpx.HTTPError:
+        if status == "applied" and target is not None and target.is_file() and not target.is_symlink():
+            current = target.read_bytes()
+            if current != previous and hashlib.sha256(current).hexdigest() == approved:
+                if previous is None:
+                    target.unlink()
+                else:
+                    replace_policy(target, previous)
+        raise
+    return status
 
 
 async def main():
@@ -139,7 +170,9 @@ async def main():
         raise ValueError("Expected authenticated HTTPS or a loopback test endpoint")
     if not root.is_absolute():
         raise ValueError("FLOWGRID_STATE_DIR must be absolute")
-    queue = Queue(root / "agentguard.sqlite")
+    outbox = root / "agentguard.sqlite"
+    target = os.getenv("FLOWGRID_POLICY_PATH")
+    engine = Path(__file__).resolve().parents[2] / "plugin/hooks/policy.ts"
     size = min(100, max(1, int(os.getenv("FLOWGRID_UPLOAD_BATCH", "50"))))
     interval = min(60.0, max(0.25, float(os.getenv("FLOWGRID_UPLOAD_INTERVAL", "2"))))
     failures = 0
@@ -149,24 +182,16 @@ async def main():
     }, timeout=10, trust_env=False) as client:
         while True:
             try:
-                await flush(client, queue, size)
+                queue = Queue(outbox) if outbox.is_file() else None
+                if queue:
+                    await flush(client, queue, size)
                 clock = asyncio.get_running_loop().time()
                 if clock >= next_heartbeat:
-                    response = await client.post("agents/heartbeat", json=queue.stats())
+                    response = await client.post("agents/heartbeat", json=queue.stats() if queue else {})
                     response.raise_for_status()
                     next_heartbeat = clock + response.json()["heartbeatSeconds"]
-                    response = await client.get("agents/policy")
-                    response.raise_for_status()
-                    policy = response.json()
-                    if policy:
-                        target = os.getenv("FLOWGRID_POLICY_PATH")
-                        engine = Path(__file__).resolve().parents[2] / "plugin/hooks/policy.ts"
-                        status = await asyncio.to_thread(apply_policy, policy, Path(target) if target else None,
-                                                         os.getenv("FLOWGRID_APPROVED_POLICY_SHA256"), engine)
-                        response = await client.post("agents/policy/ack", json={
-                            key: policy[key] for key in ("policyId", "version", "digest")
-                        } | {"status": status})
-                        response.raise_for_status()
+                    await sync_policy(client, Path(target) if target else None,
+                                      os.getenv("FLOWGRID_APPROVED_POLICY_SHA256"), engine)
                 failures = 0
                 await asyncio.sleep(interval)
             except (httpx.HTTPError, ValueError, OSError, sqlite3.Error, subprocess.TimeoutExpired) as error:

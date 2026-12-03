@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import {Component,useEffect,useState,useSyncExternalStore,type ReactNode} from "react";
+import {Component,useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import {Check,Shield,ShieldAlert,RadioTower,Layers3,Fingerprint,ShieldCheck} from "lucide-react";
 import {motion,useReducedMotion} from "motion/react";
 import {useLive} from "../lib/live";
@@ -31,11 +31,19 @@ export function Orbit({overview,approvals,selected,onSelect}:{overview?:Overview
  const supported=useSyncExternalStore(subscribe,supportsWebGL,()=>false);
  const reduced=useReducedMotion(); const live=useLive(s=>s.status==="live");const pulses=useLive(s=>s.pulses);
  const [intro]=useState(()=>!introSeen);
+ const field=useRef<HTMLDivElement>(null);
+ const [visible,setVisible]=useState(true);
  useEffect(()=>{introSeen=true;},[]);
+ useEffect(()=>{
+  if(!field.current||typeof IntersectionObserver==="undefined")return;
+  const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting));
+  observer.observe(field.current);
+  return ()=>observer.disconnect();
+ },[]);
  const animateIntro=intro&&!reduced;
- return <div className="orbit-field" data-testid="orbital-scene">
+ return <div ref={field} className="orbit-field" data-testid="orbital-scene">
   <motion.div className="orbit-rings" aria-hidden="true" initial={animateIntro?{opacity:0}:false} animate={{opacity:1}} transition={{duration:.45}}><i/><i/><i/></motion.div>
-  {supported&&<div className="orbit-canvas"><GraphicsBoundary><Scene points={[...spheres]} pulses={live?pulses:[]} still={!!reduced}/></GraphicsBoundary></div>}
+  {supported&&<div className="orbit-canvas"><GraphicsBoundary><Scene points={[...spheres]} pulses={live&&visible?pulses:[]} still={!!reduced||!visible}/></GraphicsBoundary></div>}
   <motion.div className="core" initial={animateIntro?{opacity:0,scale:.82}:false} animate={{opacity:1,scale:1}} transition={{duration:.45}}>
    <Shield size={45} strokeWidth={1.55}/><span>AgentGuard</span><small>Governance core</small>
   </motion.div>

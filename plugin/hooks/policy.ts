@@ -132,9 +132,30 @@ export function invocationIdentity(action: Action, args: unknown, root: string, 
 
 function matches(patterns: string[], values: string[]) {
   return patterns.some(pattern => {
-    const expression = pattern.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-    return values.some(value => new RegExp('^' + expression + '$', 'i').test(value));
+    const parts = pattern.toLowerCase().split(/\*+/);
+    return values.some(value => {
+      const name = value.toLowerCase();
+      if (parts.length === 1) return name === parts[0];
+      const prefix = parts[0], suffix = parts.at(-1)!;
+      if (!name.startsWith(prefix) || !name.endsWith(suffix)) return false;
+      const end = name.length - suffix.length;
+      let position = prefix.length;
+      for (const part of parts.slice(1, -1)) {
+        const match = name.indexOf(part, position);
+        if (match === -1) return false;
+        position = match + part.length;
+      }
+      return position <= end;
+    });
   });
+}
+
+export function evaluateWithBaseline(
+  baseline: Policy, policy: Policy, action: Action, root: string, cwd: string, counts: Counts,
+) {
+  const mandatory = evaluate(baseline, action, root, cwd, counts);
+  return mandatory.decision === 'deny' || policy === baseline
+    ? mandatory : evaluate(policy, action, root, cwd, counts);
 }
 
 export function evaluate(policy: Policy, action: Action, root: string, cwd: string, counts: Counts) {

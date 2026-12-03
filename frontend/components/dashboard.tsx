@@ -109,7 +109,7 @@ function Shell({workspace,admin,section}:{workspace:string;admin:boolean;section
         <p className="muted">{orb.id==="agents"?"Heartbeat connectivity. Release-verified coverage is listed on the agent detail.":orb.id==="allow"?"An allowed decision is separate from execution.":orb.id==="approvals"?"Permission requests observed by the native harness.":orb.id==="resolved"?"Incidents with accepted test evidence.":"Committed workspace records."}</p>
         <Link className="text-link" href={orb.link}>Open {orb.link.slice(1)} <ArrowRight size={16}/></Link></>
        :<><span className="inspector-icon"><Shield size={25}/></span><h2>Protection posture</h2><dl className="compact-dl"><dt>Release coverage</dt><dd>{agents.data?.some(a=>a.verifiedReleaseCoverage.includes("apply_patch"))?"apply_patch":"Unknown"}</dd><dt>Installation protection</dt><dd>Unknown</dd><dt>Native approval</dt><dd>Observation only</dd></dl>
-       <p className="muted">Shell and MCP enforcement are unverified. Native hook failures can fail open.</p><Link className="text-link" href="/agents">Inspect agents <ArrowRight size={16}/></Link></>}
+       <p className="muted">Shell and MCP coverage depends on the execution path. Native hook failures can fail open.</p><Link className="text-link" href="/agents">Inspect agents <ArrowRight size={16}/></Link></>}
        {summary.error&&<p className="error" role="alert">{summary.error.message}</p>}
       </aside></div>
       <div className="lower-grid"><Analytics overview={summary.data} compact/><section className="panel"><div className="panel-title"><h2>Recent incidents</h2><Link href="/incidents" aria-label="All incidents"><ArrowDownRight size={19}/></Link></div>

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app import database as d
 from app.services import digest, uid
-from app.uploader import Queue, flush
+from app.uploader import Queue, flush, sync_policy
 
 
 async def seed():
@@ -62,6 +62,16 @@ async def deliver(case):
             assert await flush(client, queue, 100) == 0
 
 
+async def apply_fixture_policy():
+    async with httpx.AsyncClient(base_url="http://127.0.0.1:8000/api/v1/", timeout=10,
+                                 headers={"Authorization": "Bearer " + os.environ["FLOWGRID_TEST_AGENT_TOKEN"]}) as client:
+        with tempfile.TemporaryDirectory(dir=ROOT / "backend/.cache") as scratch:
+            target = Path(scratch) / "active.json"
+            status = await sync_policy(client, target, os.environ["FLOWGRID_TEST_POLICY_DIGEST"],
+                                       ROOT / "plugin/hooks/policy.ts")
+            assert status == "applied" and target.is_file()
+
+
 if __name__ == "__main__":
     if os.getenv("FLOWGRID_TEST_DATABASE") != "1":
         raise SystemExit("Explicit disposable database authorization required")
@@ -69,3 +79,5 @@ if __name__ == "__main__":
         asyncio.run(seed())
     elif sys.argv[1] in {"allow", "deny"}:
         asyncio.run(deliver(sys.argv[1]))
+    elif sys.argv[1] == "apply-policy":
+        asyncio.run(apply_fixture_policy())

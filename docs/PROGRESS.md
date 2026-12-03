@@ -1,5 +1,11 @@
 # Project progress
 
+## Phase 2C
+
+- Added Windows application startup, local demo and deployment configuration. Native canaries verified protected reads and writes, repeated calls, an unauthorized MCP invocation, and a synchronized session budget.
+- Passed 16 backend, 27 plugin, two frontend unit and one production browser integration test. Real remediation produced six evidence-backed backend resolution stages. The paired 50-agent run measured 356.3 ms p95 on the previous commit and 363.4 ms on the current code, with zero ingestion errors in both runs.
+- Integration evidence and outstanding release gates are in the [Phase 2C report](DAY_2_INTEGRATION_REPORT.md).
+
 ## Phase 2B
 
 - Implemented the authenticated Next.js command center and governance views against the existing FastAPI contracts.
@@ -38,5 +44,5 @@
 | --- | --- |
 | Docker Desktop Linux engine endpoint unavailable in preflight | Local container-based services remain blocked until the engine is available or a database alternative is approved. |
 | Neon credentials absent | The local PostgreSQL test instance verified schema and ingestion. Neon-specific connectivity remains unverified. |
-| Native coverage beyond verified patch path | Shell, MCP, and operational approval behavior require separate native acceptance cases. |
-| External deployment pending | Phase 2B is product implementation and local verification. |
+| Native approval and unhooked paths | Live native privilege approval, hosted tools and interactive continuations remain outside verified pre-execution coverage. |
+| External deployment pending | Docker Linux engine, authorized Neon connectivity and GitHub authentication remain pending. |

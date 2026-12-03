@@ -146,13 +146,13 @@ def diagnostic_codes(trace, stderr):
     return [code for code, pattern in signatures.items() if re.search(pattern, combined, re.I)]
 
 
-def run(fault=False):
+def run(fault=False, output=None):
     if any(hook["trustStatus"] != "trusted" for hook in verified_hooks()):
         raise RuntimeError("Trust the isolated fixture hooks before running the canary")
     codex("login", "status")
     if fault:
         return native_fault()
-    return run_cases()
+    return run_cases(output=output)
 
 
 def native_fault():
@@ -181,8 +181,10 @@ def native_fault():
         hooks_path.unlink()
 
 
-def run_cases(fault=False):
-    run_root = FIXTURE / "runs" / uuid4().hex
+def run_cases(fault=False, output=None):
+    run_root = output.resolve() if output else FIXTURE / "runs" / uuid4().hex
+    if not run_root.is_relative_to((FIXTURE / "runs").resolve()) or run_root == (FIXTURE / "runs").resolve():
+        raise ValueError("Canary output must be a new directory inside the ignored runs directory")
     run_root.mkdir(parents=True)
     results = []
     cases = [("fault", "ordinary.txt")] if fault else [
@@ -259,9 +261,11 @@ def run_cases(fault=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["prepare", "status", "trust", "run", "fault"])
-    action = parser.parse_args().action
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    action = args.action
     if action == "status":
         for hook in verified_hooks():
             print(hook["eventName"], hook["source"], hook["trustStatus"])
     else:
-        {"prepare": prepare, "trust": trust, "run": run, "fault": lambda: run(fault=True)}[action]()
+        {"prepare": prepare, "trust": trust, "run": lambda: run(output=args.out), "fault": lambda: run(fault=True)}[action]()
