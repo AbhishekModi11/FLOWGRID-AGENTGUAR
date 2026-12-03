@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import {Component,useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
+import {Component,useEffect,useRef,useState,useSyncExternalStore,type CSSProperties,type ReactNode} from "react";
 import {Check,Shield,ShieldAlert,RadioTower,Layers3,Fingerprint,ShieldCheck} from "lucide-react";
 import {motion,useReducedMotion} from "motion/react";
 import {useLive} from "../lib/live";
@@ -27,6 +27,10 @@ export const spheres=[
  {id:"approvals",label:"Approval observations",metric:null,color:"#f6cc83",ink:"#764814",x:31,y:13,size:.52,icon:Fingerprint,link:"/approvals"},
  {id:"resolved",label:"Resolved incidents",metric:"resolvedIncidents",color:"#96e6ec",ink:"#235d6b",x:61,y:81,size:.63,icon:ShieldCheck,link:"/incidents"},
 ] as const;
+const treatment={
+ agents:["blue",17,-3],allow:["green",14,-2],block:["pink",19,-6],
+ policies:["violet",22,-4],approvals:["gold",16,-8],resolved:["teal",24,-11],
+} as const;
 export function Orbit({overview,approvals,selected,onSelect}:{overview?:Overview;approvals?:number;selected?:string;onSelect:(id:string)=>void}){
  const supported=useSyncExternalStore(subscribe,supportsWebGL,()=>false);
  const reduced=useReducedMotion(); const live=useLive(s=>s.status==="live");const pulses=useLive(s=>s.pulses);
@@ -41,16 +45,26 @@ export function Orbit({overview,approvals,selected,onSelect}:{overview?:Overview
   return ()=>observer.disconnect();
  },[]);
  const animateIntro=intro&&!reduced;
- return <div ref={field} className="orbit-field" data-testid="orbital-scene">
-  <motion.div className="orbit-rings" aria-hidden="true" initial={animateIntro?{opacity:0}:false} animate={{opacity:1}} transition={{duration:.45}}><i/><i/><i/></motion.div>
-  {supported&&<div className="orbit-canvas"><GraphicsBoundary><Scene points={[...spheres]} pulses={live&&visible?pulses:[]} still={!!reduced||!visible}/></GraphicsBoundary></div>}
-  <motion.div className="core" initial={animateIntro?{opacity:0,scale:.82}:false} animate={{opacity:1,scale:1}} transition={{duration:.45}}>
-   <Shield size={45} strokeWidth={1.55}/><span>AgentGuard</span><small>Governance core</small>
+ return <div ref={field} className="orbit-field orbit-stage" data-testid="orbital-scene">
+  <span className="orbit-ring orbit-ring--1" aria-hidden="true"/>
+  <span className="orbit-ring orbit-ring--2" aria-hidden="true"/>
+  <span className="orbit-ring orbit-ring--3" aria-hidden="true"/>
+  {supported&&<div className="orbit-canvas"><GraphicsBoundary><Scene pulses={live&&visible?pulses:[]} still={!!reduced||!visible}/></GraphicsBoundary></div>}
+  <motion.div className="core orb orb--core" style={{"--spin":"28s","--delay":"-5s"} as CSSProperties}
+   initial={animateIntro?{opacity:0,scale:.82}:false} animate={{opacity:1,scale:1}} transition={{duration:.45}}>
+   <span className="orb__sphere" aria-hidden="true"/>
+   <span className="orb__content"><Shield size={45} strokeWidth={1.55}/><span>AgentGuard</span><small className="orb__label">Governance core</small></span>
   </motion.div>
-  {spheres.map(({id,label,metric,x,y,color,ink,icon:Icon},i)=><motion.button key={id} type="button" aria-pressed={selected===id}
-   onClick={()=>onSelect(id)} className="sphere" style={{left:x+"%",top:y+"%","--orb":color,"--ink":ink} as React.CSSProperties}
+  {spheres.map(({id,label,metric,x,y,color,ink,icon:Icon},i)=>{
+   const [tone,spin,delay]=treatment[id];
+   return <motion.button key={id} type="button" aria-pressed={selected===id}
+   onClick={()=>onSelect(id)} className="sphere" style={{left:x+"%",top:y+"%","--orb":color,"--ink":ink} as CSSProperties}
    initial={animateIntro?{opacity:0,y:8}:false} animate={{opacity:1,y:0}} transition={{delay:animateIntro?i*.04:0,duration:.3}}>
-   <span className="sphere-face"><Icon size={16}/><strong>{(metric?overview?.[metric]:approvals)??"—"}</strong></span><span className="sphere-label">{label}</span>
-  </motion.button>)}
+   <span className={`orb orb--${tone}`} style={{"--spin":`${spin}s`,"--delay":`${delay}s`} as CSSProperties}>
+    <span className="orb__sphere sphere-face" aria-hidden="true"/>
+    <span className="orb__content sphere-face"><Icon size={16}/><strong>{(metric?overview?.[metric]:approvals)??"—"}</strong></span>
+    <span className="orb__label sphere-label">{label}</span>
+   </span>
+  </motion.button>})}
  </div>;
 }
