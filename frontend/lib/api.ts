@@ -1,6 +1,7 @@
 import {z} from "zod";
 const n=z.number();const s=z.string();const maybe=s.nullable();
 export const agent=z.object({id:s,workspace_id:s,harness:s,harnessVersion:s,pluginVersion:s,heartbeat:maybe,connection:s,
+ displayName:maybe.optional(),credentialStatus:s.optional(),
  applied_policy:maybe,policy_status:maybe,verifiedReleaseCoverage:z.array(s),protectionState:s,approvalMode:s,capabilities:z.array(s),backlog:n.optional(),dropped:n.optional(),appliedPolicyId:s.optional(),appliedPolicyDigest:s.optional()});
 export const sessionRow=z.object({id:s,agent_id:s,first_seen:s,started_at:maybe,ended_at:maybe});
 export const tool=z.object({id:s,agent_id:s,session_id:s,decision:maybe,execution_status:maybe,decision_at:maybe,execution_at:maybe,category:maybe});

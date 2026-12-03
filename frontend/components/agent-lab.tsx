@@ -22,7 +22,9 @@ const templates=[
 ] as const;
 const names=["Understand","Locate","Verify","Find solution","Implement","Test"];
 
-export default function AgentLab({workspace}:{workspace:string}){
+const enrollment=z.object({agentId:z.string().regex(/^[a-f0-9]{32}$/),credential:z.string()});
+
+export default function AgentLab({workspace,admin}:{workspace:string;admin:boolean}){
  const cache=useQueryClient();
  const connection=useLive(state=>state.status);
  const [selectedAgent,setAgent]=useState("");
@@ -32,14 +34,42 @@ export default function AgentLab({workspace}:{workspace:string}){
  const [mode,setMode]=useState<"governed"|"verification">("governed");
  const [search,setSearch]=useState("");
  const [inspection,inspect]=useState("");
+ const [connecting,setConnecting]=useState(false);
+ const [displayName,setDisplayName]=useState("");
+ const [receipt,setReceipt]=useState<z.infer<typeof enrollment>|null>(null);
+ const [copyStatus,setCopyStatus]=useState("");
  const [packet,setPacket]=useState<{taskId:string;agentId:string;mode:string;instructions:string}|null>(null);
- const agents=useQuery({queryKey:[workspace,"agents"],queryFn:({signal})=>api("agents",z.array(agent),signal)});
+ const agents=useQuery({queryKey:[workspace,"agents","agents?limit=100"],
+  queryFn:({signal})=>api("agents?limit=100",z.array(agent),signal),refetchInterval:5000});
+ const register=useMutation({gcTime:0,mutationFn:(name:string)=>api("agents/register",enrollment,undefined,{method:"POST",body:{
+  displayName:name,harness:"codex",harnessVersion:"0.172.0",pluginVersion:"0.2.0",capabilities:["hooks"],
+ }})});
  const history=useQuery({queryKey:[workspace,"lab"],queryFn:({signal})=>api("tasks",z.array(task),signal)});
  const current=useQuery({queryKey:[workspace,"lab-task",selectedTask],enabled:!!selectedTask,
   queryFn:({signal})=>api("tasks/"+selectedTask,detail,signal),refetchInterval:connection==="live"?5000:false});
  const prepare=useMutation({mutationFn:(input:{id:string;agentId:string;title:string;mode:string})=>
   api("tasks",task,undefined,{method:"POST",body:input})});
  const installation=agents.data?.find(item=>item.id===selectedAgent);
+ const setupId=receipt?.agentId??installation?.id;
+ const setup=setupId?[
+  "codex --version", "python tests/live_canary.py prepare", "python tests/live_canary.py status",
+  "python tests/live_canary.py trust", "python tests/live_canary.py status",
+  "$env:FLOWGRID_LAB_AGENT_ID = '"+setupId+"'",
+  "$slot = Join-Path (Get-Location) ('tests/.day1-live/lab/' + $env:FLOWGRID_LAB_AGENT_ID)",
+  'New-Item -ItemType Directory -Force -Path "$slot/workspace","$slot/state" | Out-Null',
+  'if (!(Test-Path "$slot/workspace/.flowgrid-fixture-root")) { New-Item -ItemType File "$slot/workspace/.flowgrid-fixture-root" | Out-Null }',
+  '$env:FLOWGRID_STATE_DIR = "$slot/state"',
+  "$env:FLOWGRID_API_URL = 'http://127.0.0.1:8000'",
+  '$secret = Read-Host "Paste installation credential" -AsSecureString',
+  "$env:FLOWGRID_AGENT_TOKEN = [pscredential]::new('agentguard',$secret).GetNetworkCredential().Password",
+  'Remove-Variable secret',
+  'Push-Location .\\backend',
+  'try { & .\\.venv\\Scripts\\python.exe -m app.uploader } finally { Pop-Location; Remove-Item Env:FLOWGRID_AGENT_TOKEN }',
+ ].join("\n"):"";
+ async function copy(value:string,success:string){
+  try{await navigator.clipboard.writeText(value);setCopyStatus(success);}
+  catch{setCopyStatus("Clipboard access failed. Allow clipboard access and try again.");}
+ }
  const run=current.data;
  const observed=run?.timeline??[];
  const problem=run?.incidents[0];
@@ -84,7 +114,7 @@ export default function AgentLab({workspace}:{workspace:string}){
     <label>Workspace<input readOnly value={workspace}/></label>
     <label>Agent<select value={selectedAgent} onChange={event=>setAgent(event.target.value)}>
      <option value="">Select an installation</option>
-     {agents.data?.map(item=><option key={item.id} value={item.id}>{item.id.slice(0,8)} · {item.connection}</option>)}
+     {agents.data?.map(item=><option key={item.id} value={item.id}>{item.displayName??"Codex installation"} · Codex CLI · {item.id.slice(0,8)} · {item.connection} · Local review required</option>)}
     </select></label>
     <label>Task title<input value={title} onChange={event=>setTitle(event.target.value)} maxLength={80}/></label>
     <label>Execution mode<select value={mode} onChange={event=>setMode(event.target.value==="verification"?"verification":"governed")}>
@@ -97,14 +127,47 @@ export default function AgentLab({workspace}:{workspace:string}){
     <button type="button" key={label} onClick={()=>setInstructions(value)}>{label}</button>)}</div>
    <p className="muted">Review and start each task in the local terminal. Workspace switching is available in the header.</p>
    {installation&&<p className="muted">Policy sync: {installation.policy_status??"Unknown"} · Coverage: {installation.verifiedReleaseCoverage.join(", ")||"Unknown"}</p>}
-   {(!installation||installation.connection!=="connected")&&
-    <Link href="/agents" className="text-link">Connect Agent</Link>}
+   {agents.isPending&&<p>Loading registered installations…</p>}
+   {agents.error&&<p className="error" role="alert">{agents.error.message} <button type="button" onClick={()=>void agents.refetch()}>Retry installations</button></p>}
+   {agents.data?.length===0&&<p>No installations registered in this workspace.</p>}
+   <button type="button" onClick={()=>setConnecting(value=>!value)} aria-expanded={connecting} aria-controls="agent-connection">Connect Agent</button>
    {prepare.error&&<p className="error" role="alert">{prepare.error.message}</p>}
    <div className={styles.controls}>
     <button className="primary" disabled={prepare.isPending||!instructions.trim()||installation?.connection!=="connected"||connection!=="live"}>Prepare Task</button>
     <button type="button" onClick={()=>{setInstructions("");setTitle("");}}>Clear input</button>
    </div>
   </form>
+  {connecting&&<section className="panel" id="agent-connection" aria-labelledby="agent-connection-title">
+   <h2 id="agent-connection-title">Connect a Codex installation</h2>
+   {admin&&!receipt?<form className="editor" onSubmit={async event=>{
+    event.preventDefault();
+    try{const result=await register.mutateAsync(displayName.trim());setReceipt(result);setAgent(result.agentId);
+     void cache.invalidateQueries({queryKey:[workspace,"agents"]});register.reset();}
+    catch{/* Show the registration error below. */}
+   }}>
+    <label>Agent type<select><option>OpenAI Codex CLI</option></select></label>
+    <label>Display name<input value={displayName} onChange={event=>setDisplayName(event.target.value)} required maxLength={80}/></label>
+    <div className="muted">Workspace {workspace} · Local scope: disposable Windows Agent Lab workspace</div>
+    {register.error&&<p role="alert" className="error">{register.error.message}</p>}
+    <button className="primary" disabled={register.isPending||!displayName.trim()}>Register installation</button>
+   </form>:!admin?<p>Ask a workspace administrator to register the installation.</p>:null}
+   {setupId&&<>
+    <p className="wrap">Installation ID: <code>{setupId}</code></p>
+    <dl className="info-list"><dt>Backend connectivity</dt><dd>{connection}</dd><dt>Registration</dt><dd>{installation?"Registered":"Refreshing"}</dd>
+     <dt>Credential</dt><dd>{installation?.credentialStatus?.replaceAll("-"," ")??"Awaiting heartbeat"}</dd>
+     <dt>Uploader heartbeat</dt><dd>{installation?.connection??"Unknown"}</dd><dt>Policy synchronization</dt><dd>{installation?.policy_status??"Unverified"}{installation?.applied_policy?" · "+installation.applied_policy:""}</dd>
+     <dt>Native plugin trust</dt><dd>Verify in the local terminal</dd><dt>Execution readiness</dt><dd>Local hook checks and operator review required</dd></dl>
+    <p>Run the setup from the repository root in PowerShell. Copy the credential after pasting the setup, when PowerShell asks for it.</p>
+    <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{setup}</pre>
+    <div className={styles.controls}>
+     {receipt&&<button type="button" onClick={()=>void copy(receipt.credential,"Installation credential copied.")}>Copy installation credential</button>}
+     <button type="button" onClick={()=>void copy(setup,"PowerShell setup copied.")}>Copy PowerShell setup</button>
+     <button type="button" onClick={()=>void agents.refetch()}>Check connection</button>
+     <button type="button" onClick={()=>setConnecting(false)}>Back to task preparation</button>
+    </div>
+    {copyStatus&&<p role="status">{copyStatus}</p>}
+   </>}
+  </section>}
   <details className="panel" open={packet?.taskId===selectedTask}>
    <summary>Local execution setup</summary>
    <ol><li>Register a Codex installation with the workspace enrollment API and check its status in Agents.</li><li>Verify local hook trust and start the redacted uploader.</li>

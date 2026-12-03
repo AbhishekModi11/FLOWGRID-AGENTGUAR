@@ -2,6 +2,8 @@
 
 ## Phase 2D
 
+- Fixed Connect Agent to enroll through the existing administrator-only API and select the installation. Verified actual uploader heartbeat and native task telemetry through the refreshed [connection workflow](AGENT_CONNECTION_REPORT.md).
+
 - Added local-review task preparation, installation-scoped session correlation, and the Agent Lab evidence view. Migration 0004 passed schema validation. See the [Agent Lab guide](AGENT_LAB_USER_GUIDE.md).
 - Verified actual native allow and deny outcomes through the browser and confirmed the shared Orbit counts. See the [Agent Lab test report](AGENT_LAB_TEST_REPORT.md) for measured results and remaining checks.
 

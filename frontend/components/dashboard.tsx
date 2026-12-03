@@ -119,7 +119,7 @@ function Shell({workspace,admin,section}:{workspace:string;admin:boolean;section
       {incidents.data?.slice(0,3).map(item=><div className="mini-row" key={item.id}><ShieldAlert size={17}/><div><strong>{item.details.reasonCode??"Policy incident"}</strong><small>{fmtTime(item.created_at)}</small></div><span className="tag red">{item.status}</span></div>)}
       {!incidents.data?.length&&<p className="muted">{incidents.isPending?"Loading incidents…":"No incidents recorded."}</p>}</section></div>
     </>}
-    {section==="agent-lab"&&<AgentLab workspace={workspace}/>}
+    {section==="agent-lab"&&<AgentLab workspace={workspace} admin={admin}/>}
     {section==="agents"&&<Agents workspace={workspace}/>}
     {section==="sessions"&&<Sessions workspace={workspace}/>}
     {section==="policies"&&<Policies workspace={workspace} admin={admin}/>}

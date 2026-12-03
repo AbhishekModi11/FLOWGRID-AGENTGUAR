@@ -57,6 +57,8 @@ def agent_view(row, seconds):
     # This is release-level evidence, independent of the heartbeat.
     coverage = ["apply_patch"] if (metadata["harnessVersion"], metadata["pluginVersion"]) == ("0.172.0", "0.2.0") else []
     return {**row, **metadata, "connection": status, "verifiedReleaseCoverage": coverage,
+            "credentialStatus": "revoked" if metadata.get("revoked") else
+            "accepted-at-last-heartbeat" if row["heartbeat"] else "awaiting-heartbeat",
             "protectionState": "unknown", "approvalMode": "observation-only"}
 
 

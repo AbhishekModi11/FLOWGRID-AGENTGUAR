@@ -88,6 +88,7 @@ class Batch(Strict):
 
 
 class Enrollment(Strict):
+    displayName: Label | None = None
     harness: Literal["codex"]
     harnessVersion: Identifier
     pluginVersion: Identifier

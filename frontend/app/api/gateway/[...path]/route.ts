@@ -20,7 +20,7 @@ async function proxy(req:NextRequest,params:Promise<{path:string[]}>){
  const {path}=await params; const slug=path.join("/");
  const method=req.method;
  const valid=method==="GET"?(reads.test(slug)||slug==="health/ready"||slug==="health/live")
- :method==="POST"?(slug==="policies"&&auth.admin||slug==="tasks"||writes.test(slug))
+ :method==="POST"?((slug==="policies"||slug==="agents/register")&&auth.admin||slug==="tasks"||writes.test(slug))
  :method==="PATCH"&&auth.admin&&new RegExp("^policies/"+id+"$").test(slug);
  if(!valid)return error(403);
  if(method!=="GET"&&!mutationAllowed(req))return error(403);

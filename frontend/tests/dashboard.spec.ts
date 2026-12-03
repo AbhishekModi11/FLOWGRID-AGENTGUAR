@@ -11,6 +11,7 @@ const screenshot=path.resolve(process.env.FLOWGRID_SCREENSHOT_DIR??"../docs/scre
 const enabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&!!process.env.FLOWGRID_NATIVE_RUN;
 const labEnabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&process.env.FLOWGRID_LAB_NATIVE==="1";
 let service:ChildProcess|undefined;
+let uploader:ChildProcess|undefined;
 async function start(){
  const child=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],{cwd:backend,stdio:["ignore","ignore","pipe"],windowsHide:true});
  service=child;
@@ -34,7 +35,14 @@ async function stop(){
  if(!child||child.exitCode!==null||child.signalCode!==null)return;
  await new Promise<void>(resolve=>{child.once("exit",()=>resolve());child.kill();});
 }
-test.afterEach(stop);
+test.afterEach(async()=>{
+ if(uploader?.pid&&uploader.exitCode===null){
+  if(process.platform==="win32")execFileSync("taskkill.exe",["/PID",String(uploader.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});
+  else uploader.kill();
+ }
+ uploader=undefined;
+ await stop();
+});
 async function login(page:Page,workspace:string,token:string){
  await page.getByLabel("Workspace ID").fill(workspace);
  await page.getByLabel("Dashboard credential").fill(token);
@@ -177,15 +185,16 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
  await expect(page.getByRole("textbox",{name:"Instructions",exact:true})).toHaveValue(/calculator/);
  await page.getByRole("button",{name:"Clear input"}).click();
  await page.screenshot({path:path.join(screenshot,"agent-lab-idle.png"),fullPage:true,animations:"disabled"});
- const response=await fetch("http://127.0.0.1:8000/api/v1/agents/register",{method:"POST",
-  headers:{Authorization:"Bearer "+account.token,"X-Workspace-Id":account.workspace,"Content-Type":"application/json"},
-  body:JSON.stringify({harness:"codex",harnessVersion:"0.172.0",pluginVersion:"0.2.0",capabilities:["hooks"]})});
- expect(response.status).toBe(201);
+ await page.getByRole("button",{name:"Connect Agent",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Connect a Codex installation"})).toBeVisible();
+ await page.getByRole("combobox",{name:"Agent type"}).selectOption({label:"OpenAI Codex CLI"});
+ await page.getByLabel("Display name").fill("Disposable Codex");
+ await page.screenshot({path:path.join(screenshot,"agent-lab-registration.png"),fullPage:true,animations:"disabled"});
+ const enrollmentResponse=page.waitForResponse(response=>response.url().endsWith("/agents/register")&&response.request().method()==="POST");
+ await page.getByRole("button",{name:"Register installation"}).click();
+ const response=await enrollmentResponse;
+ expect(response.status()).toBe(201);
  const installation=await response.json();
- expect((await fetch("http://127.0.0.1:8000/api/v1/agents/heartbeat",{method:"POST",
-  headers:{Authorization:"Bearer "+installation.credential,"Content-Type":"application/json"},body:"{}"})).ok).toBe(true);
- await expect(page.getByRole("combobox",{name:"Agent",exact:true}).locator("option").filter({hasText:"connected"})).toHaveCount(1);
- await page.getByRole("combobox",{name:"Agent",exact:true}).selectOption(installation.agentId);
  const root=path.resolve("../tests/.day1-live/lab",randomUUID());
  const state=path.join(root,"state");
  const workspace=path.join(root,"workspace");
@@ -194,6 +203,13 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
  writeFileSync(path.join(workspace,".flowgrid-fixture-root"),"");
  const env:NodeJS.ProcessEnv={...process.env,FLOWGRID_STATE_DIR:state,FLOWGRID_LAB_AGENT_ID:installation.agentId};
  delete env.DATABASE_URL;
+ await expect(page.getByRole("button",{name:"Copy installation credential"})).toBeVisible();
+ uploader=spawn(python,["-m","app.uploader"],{cwd:backend,stdio:"ignore",windowsHide:true,
+  env:{...env,FLOWGRID_API_URL:"http://127.0.0.1:8000",FLOWGRID_AGENT_TOKEN:installation.credential}});
+ await expect(page.getByText("accepted at last heartbeat",{exact:true})).toBeVisible();
+ await page.screenshot({path:path.join(screenshot,"agent-lab-connected.png"),fullPage:true,animations:"disabled"});
+ await page.getByRole("button",{name:"Back to task preparation"}).click();
+ await expect(page.getByRole("combobox",{name:"Agent",exact:true})).toHaveValue(installation.agentId);
  const launcher=path.resolve("../tests/agent_lab.py");
  for(const [name,expected] of [["ordinary.txt","after\n"],["protected-canary.txt","before\n"]]){
   const target=path.join(workspace,name);
@@ -218,7 +234,6 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
   expect(launched).toContain("Native Codex process exit: 0");
   console.log(launched.split(/\r?\n/).find(line=>line.startsWith("Native diagnostic codes:")));
   expect(readFileSync(target,"utf8")).toBe(expected);
-  execFileSync(python,[fixture,"lab"],{env:{...env,FLOWGRID_TEST_AGENT_TOKEN:installation.credential}});
   await expect(page.getByText("session-ended",{exact:true}).first()).toBeVisible();
   console.log("Agent Lab fixture evidence",JSON.stringify({name,before,after:hash()}));
   if(name==="protected-canary.txt"){

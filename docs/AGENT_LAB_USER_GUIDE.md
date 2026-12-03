@@ -12,7 +12,19 @@ python tests/live_canary.py trust
 python tests/live_canary.py status
 ```
 
-Follow the isolated sign-in steps in the [README](../README.md) if the status check reports no login. The **Agents** page shows the registered installations. An administrator enrolls Codex through the [enrollment API](API_CONTRACT.md). With the dashboard credential and workspace ID already loaded into PowerShell variables from your approved secret store, run:
+Verify the installed CLI with `codex --version`. To check the isolated Codex login, run the following from the repository root:
+
+```powershell
+$previousCodexHome = $env:CODEX_HOME
+try {
+    $env:CODEX_HOME = (Resolve-Path '.\tests\.day1-live\codex-home').Path
+    codex login status
+} finally { $env:CODEX_HOME = $previousCodexHome }
+```
+
+Follow the isolated sign-in steps in the [README](../README.md) only if this command reports no login. In **Agent Lab**, open **Connect Agent**, select **OpenAI Codex CLI**, enter a display name, and select **Register installation** as a workspace administrator. Copy the PowerShell setup first and run it from a dedicated uploader terminal at the repository root. When PowerShell asks for the installation credential, use **Copy installation credential** in the browser and paste it into the hidden prompt. **Check connection** refreshes the authenticated heartbeat and policy acknowledgment. Hook trust is checked locally and remains separate from telemetry connectivity.
+
+The **Agents** page lists registered installations. For CLI-based enrollment, administrators can still use the [enrollment API](API_CONTRACT.md) with the dashboard credential and workspace ID:
 
 ```powershell
 $headers = @{ Authorization = 'Bearer ' + $dashboardCredential; 'X-Workspace-Id' = $workspaceId }
@@ -34,7 +46,12 @@ $env:FLOWGRID_STATE_DIR = "$slot/state"
 $env:FLOWGRID_LAB_AGENT_ID = 'REPLACE_WITH_REGISTERED_AGENT_ID'
 ```
 
-Start the existing uploader in a separate PowerShell shell using the same absolute `FLOWGRID_STATE_DIR`, the installation credential and `FLOWGRID_API_URL=http://127.0.0.1:8000`. Run `backend/.venv/Scripts/python.exe -m app.uploader` from the repository root. Keep the task launcher shell separate from the credential.
+For the API-based setup, start the uploader from `backend` using `& .\.venv\Scripts\python.exe -m app.uploader`, with the same absolute `FLOWGRID_STATE_DIR`, the installation credential and `FLOWGRID_API_URL=http://127.0.0.1:8000` in that shell. Keep the task launcher shell separate from the credential. With browser enrollment, use the installation ID as the slot name and run only these variables in the separate launcher shell:
+
+```powershell
+$env:FLOWGRID_LAB_AGENT_ID = 'REPLACE_WITH_REGISTERED_AGENT_ID'
+$env:FLOWGRID_STATE_DIR = Join-Path (Get-Location) ('tests/.day1-live/lab/' + $env:FLOWGRID_LAB_AGENT_ID + '/state')
+```
 
 Open [Agent Lab](http://127.0.0.1:3000/agent-lab), select the connected installation and enter a harmless instruction for `ordinary.txt`. Select **Prepare Task**, download the packet and invoke:
 
