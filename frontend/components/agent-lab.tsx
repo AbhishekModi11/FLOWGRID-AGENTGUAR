@@ -27,7 +27,14 @@ const enrollment=z.object({agentId:z.string().regex(/^[a-f0-9]{32}$/),credential
 export default function AgentLab({workspace,admin}:{workspace:string;admin:boolean}){
  const cache=useQueryClient();
  const connection=useLive(state=>state.status);
- const [selectedAgent,setAgent]=useState("");
+ const preferenceKey="flowgrid.lab.installation."+workspace;
+ const [selectedAgent,setSelectedAgent]=useState(()=>{
+  try{return sessionStorage.getItem(preferenceKey)??"";}catch{return "";}
+ });
+ function setAgent(id:string){
+  setSelectedAgent(id);
+  try{sessionStorage.setItem(preferenceKey,id);}catch{/* Selection still works in memory. */}
+ }
  const [selectedTask,setTask]=useState("");
  const [instructions,setInstructions]=useState("");
  const [title,setTitle]=useState("");
@@ -35,6 +42,7 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
  const [search,setSearch]=useState("");
  const [inspection,inspect]=useState("");
  const [connecting,setConnecting]=useState(false);
+ const [enrolling,setEnrolling]=useState(false);
  const [displayName,setDisplayName]=useState("");
  const [receipt,setReceipt]=useState<z.infer<typeof enrollment>|null>(null);
  const [copyStatus,setCopyStatus]=useState("");
@@ -49,11 +57,20 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
   queryFn:({signal})=>api("tasks/"+selectedTask,detail,signal),refetchInterval:connection==="live"?5000:false});
  const prepare=useMutation({mutationFn:(input:{id:string;agentId:string;title:string;mode:string})=>
   api("tasks",task,undefined,{method:"POST",body:input})});
- const installation=agents.data?.find(item=>item.id===selectedAgent);
- const setupId=receipt?.agentId??installation?.id;
+ const installation=agents.data?.find(item=>item.id===selectedAgent)
+  ??agents.data?.find(item=>item.connection==="connected")
+  ??agents.data?.[0];
+ const setupId=installation?.id??receipt?.agentId;
+ const setupReceipt=receipt?.agentId===setupId?receipt:null;
+ const revoked=installation?.credentialStatus==="revoked";
+ const connected=connection==="live"&&!agents.isError&&!revoked&&installation?.connection==="connected";
+ const action=!installation?"Connect Agent":revoked?"View Diagnostics":!installation.heartbeat?"Complete Setup":
+  installation.connection==="connected"?"View Diagnostics":"Reconnect Agent";
  const setup=setupId?[
-  "codex --version", "python tests/live_canary.py prepare", "python tests/live_canary.py status",
-  "python tests/live_canary.py trust", "python tests/live_canary.py status",
+  "& {",
+  "codex --version",
+  ...(setupReceipt?["python tests/live_canary.py prepare","python tests/live_canary.py status","python tests/live_canary.py trust"]:[]),
+  "python tests/live_canary.py status",
   "$env:FLOWGRID_LAB_AGENT_ID = '"+setupId+"'",
   "$slot = Join-Path (Get-Location) ('tests/.day1-live/lab/' + $env:FLOWGRID_LAB_AGENT_ID)",
   'New-Item -ItemType Directory -Force -Path "$slot/workspace","$slot/state" | Out-Null',
@@ -65,6 +82,7 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
   'Remove-Variable secret',
   'Push-Location .\\backend',
   'try { & .\\.venv\\Scripts\\python.exe -m app.uploader } finally { Pop-Location; Remove-Item Env:FLOWGRID_AGENT_TOKEN }',
+  "}",
  ].join("\n"):"";
  async function copy(value:string,success:string){
   try{await navigator.clipboard.writeText(value);setCopyStatus(success);}
@@ -101,7 +119,7 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
   <p className="muted">Execute tasks. Govern actions. Verify outcomes.</p>
   <form className="panel editor" onSubmit={async event=>{
    event.preventDefault();
-   if(!installation||installation.connection!=="connected"||!instructions.trim()||connection!=="live")return;
+   if(!installation||!connected||!instructions.trim())return;
    const id=crypto.randomUUID().replaceAll("-","");
    try{
     const prepared=await prepare.mutateAsync({id,agentId:installation.id,title:title.trim()||"Agent Lab task",mode});
@@ -112,8 +130,8 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
   }}>
    <div className={styles.fields}>
     <label>Workspace<input readOnly value={workspace}/></label>
-    <label>Agent<select value={selectedAgent} onChange={event=>setAgent(event.target.value)}>
-     <option value="">Select an installation</option>
+    <label>Agent<select value={installation?.id??""} onChange={event=>{setAgent(event.target.value);setCopyStatus("");}}>
+     <option value="" disabled>Select an installation</option>
      {agents.data?.map(item=><option key={item.id} value={item.id}>{item.displayName??"Codex installation"} · Codex CLI · {item.id.slice(0,8)} · {item.connection} · Local review required</option>)}
     </select></label>
     <label>Task title<input value={title} onChange={event=>setTitle(event.target.value)} maxLength={80}/></label>
@@ -126,22 +144,26 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
    <div className={styles.controls}>{templates.map(([label,value])=>
     <button type="button" key={label} onClick={()=>setInstructions(value)}>{label}</button>)}</div>
    <p className="muted">Review and start each task in the local terminal. Workspace switching is available in the header.</p>
-   {installation&&<p className="muted">Policy sync: {installation.policy_status??"Unknown"} · Coverage: {installation.verifiedReleaseCoverage.join(", ")||"Unknown"}</p>}
+   {installation&&<p className="muted" aria-label="Installation status">{revoked?"Credential revoked":
+    connected?"Connected":!installation.heartbeat?"Registered · Awaiting heartbeat":
+    connection!=="live"||agents.isError?"Connection status unavailable":installation.connection} · Policy sync: {installation.policy_status??"Unknown"} · Coverage: {installation.verifiedReleaseCoverage.join(", ")||"Unknown"}</p>}
    {agents.isPending&&<p>Loading registered installations…</p>}
    {agents.error&&<p className="error" role="alert">{agents.error.message} <button type="button" onClick={()=>void agents.refetch()}>Retry installations</button></p>}
    {agents.data?.length===0&&<p>No installations registered in this workspace.</p>}
-   <button type="button" onClick={()=>setConnecting(value=>!value)} aria-expanded={connecting} aria-controls="agent-connection">Connect Agent</button>
+   {(installation||agents.data?.length===0)&&<button type="button" onClick={()=>{
+    setConnecting(value=>!value);setEnrolling(!installation);
+   }} aria-expanded={connecting} aria-controls="agent-connection">{action}</button>}
    {prepare.error&&<p className="error" role="alert">{prepare.error.message}</p>}
    <div className={styles.controls}>
-    <button className="primary" disabled={prepare.isPending||!instructions.trim()||installation?.connection!=="connected"||connection!=="live"}>Prepare Task</button>
+    <button className="primary" disabled={prepare.isPending||!instructions.trim()||!connected}>Prepare Task</button>
     <button type="button" onClick={()=>{setInstructions("");setTitle("");}}>Clear input</button>
    </div>
   </form>
   {connecting&&<section className="panel" id="agent-connection" aria-labelledby="agent-connection-title">
    <h2 id="agent-connection-title">Connect a Codex installation</h2>
-   {admin&&!receipt?<form className="editor" onSubmit={async event=>{
+   {admin&&enrolling?<form className="editor" onSubmit={async event=>{
     event.preventDefault();
-    try{const result=await register.mutateAsync(displayName.trim());setReceipt(result);setAgent(result.agentId);
+    try{const result=await register.mutateAsync(displayName.trim());setReceipt(result);setAgent(result.agentId);setEnrolling(false);
      void cache.invalidateQueries({queryKey:[workspace,"agents"]});register.reset();}
     catch{/* Show the registration error below. */}
    }}>
@@ -150,18 +172,23 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
     <div className="muted">Workspace {workspace} · Local scope: disposable Windows Agent Lab workspace</div>
     {register.error&&<p role="alert" className="error">{register.error.message}</p>}
     <button className="primary" disabled={register.isPending||!displayName.trim()}>Register installation</button>
-   </form>:!admin?<p>Ask a workspace administrator to register the installation.</p>:null}
-   {setupId&&<>
+   </form>:!admin&&!installation?<p>Ask a workspace administrator to register the installation.</p>:null}
+   {admin&&installation&&!enrolling&&<button type="button" onClick={()=>{setDisplayName("");setEnrolling(true);}}>Register another installation</button>}
+   {setupId&&!enrolling&&<>
     <p className="wrap">Installation ID: <code>{setupId}</code></p>
     <dl className="info-list"><dt>Backend connectivity</dt><dd>{connection}</dd><dt>Registration</dt><dd>{installation?"Registered":"Refreshing"}</dd>
+     <dt>Workspace association</dt><dd className="wrap">{installation?.workspace_id??workspace}</dd>
      <dt>Credential</dt><dd>{installation?.credentialStatus?.replaceAll("-"," ")??"Awaiting heartbeat"}</dd>
+     <dt>Last heartbeat</dt><dd>{installation?.heartbeat?new Date(installation.heartbeat).toLocaleString():"None received"}</dd>
      <dt>Uploader heartbeat</dt><dd>{installation?.connection??"Unknown"}</dd><dt>Policy synchronization</dt><dd>{installation?.policy_status??"Unverified"}{installation?.applied_policy?" · "+installation.applied_policy:""}</dd>
      <dt>Native plugin trust</dt><dd>Verify in the local terminal</dd><dt>Execution readiness</dt><dd>Local hook checks and operator review required</dd></dl>
-    <p>Run the setup from the repository root in PowerShell. Copy the credential after pasting the setup, when PowerShell asks for it.</p>
+    <p>{revoked?"This credential was revoked. Contact a workspace administrator.":setupReceipt?
+     "Run the setup from the repository root in PowerShell, then copy the credential when PowerShell asks for it.":
+     "Use the saved credential for this installation. Restart the uploader and check its terminal for authentication or connection errors."}</p>
     <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{setup}</pre>
     <div className={styles.controls}>
-     {receipt&&<button type="button" onClick={()=>void copy(receipt.credential,"Installation credential copied.")}>Copy installation credential</button>}
-     <button type="button" onClick={()=>void copy(setup,"PowerShell setup copied.")}>Copy PowerShell setup</button>
+     {setupReceipt&&<button type="button" onClick={()=>void copy(setupReceipt.credential,"Installation credential copied.")}>Copy installation credential</button>}
+     {!revoked&&<button type="button" onClick={()=>void copy(setup,"PowerShell setup copied.")}>Copy PowerShell setup</button>}
      <button type="button" onClick={()=>void agents.refetch()}>Check connection</button>
      <button type="button" onClick={()=>setConnecting(false)}>Back to task preparation</button>
     </div>

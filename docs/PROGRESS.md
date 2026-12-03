@@ -2,6 +2,8 @@
 
 ## Phase 2D
 
+- Verified that Agent Lab restores the same persisted installation after refresh, navigation, workspace switch, backend restart and uploader reconnect. See the [persistence report](AGENT_CONNECTION_PERSISTENCE.md).
+
 - Fixed Connect Agent to enroll through the existing administrator-only API and select the installation. Verified actual uploader heartbeat and native task telemetry through the refreshed [connection workflow](AGENT_CONNECTION_REPORT.md).
 
 - Added local-review task preparation, installation-scoped session correlation, and the Agent Lab evidence view. Migration 0004 passed schema validation. See the [Agent Lab guide](AGENT_LAB_USER_GUIDE.md).

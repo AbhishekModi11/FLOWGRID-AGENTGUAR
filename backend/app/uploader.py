@@ -198,7 +198,12 @@ async def main():
                 failures += 1
                 code = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
                 delay = 60 if code in {401, 403, 429} else min(60, interval * 2 ** min(failures, 8))
-                print(f"uploader retry: {type(error).__name__}; backlog retained", flush=True)
+                reason = {
+                    401: "credential rejected; check the saved installation credential",
+                    403: "installation lacks access; check its workspace and credential",
+                    429: "service rate limited the uploader",
+                }.get(code, f"HTTP {code}" if code is not None else type(error).__name__)
+                print(f"uploader retry: {reason}; backlog retained", flush=True)
                 await asyncio.sleep(delay + random.random())
 
 

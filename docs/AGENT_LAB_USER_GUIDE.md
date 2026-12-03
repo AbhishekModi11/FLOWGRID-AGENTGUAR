@@ -24,6 +24,8 @@ try {
 
 Follow the isolated sign-in steps in the [README](../README.md) only if this command reports no login. In **Agent Lab**, open **Connect Agent**, select **OpenAI Codex CLI**, enter a display name, and select **Register installation** as a workspace administrator. Copy the PowerShell setup first and run it from a dedicated uploader terminal at the repository root. When PowerShell asks for the installation credential, use **Copy installation credential** in the browser and paste it into the hidden prompt. **Check connection** refreshes the authenticated heartbeat and policy acknowledgment. Hook trust is checked locally and remains separate from telemetry connectivity.
 
+For an existing installation, use **Complete Setup** or **Reconnect Agent** with its saved credential. The browser restores the selected installation within that workspace. Reconnection keeps the same installation ID. A revoked credential or a terminal message that authentication failed requires administrator attention. The enrollment API does not return the original credential again.
+
 The **Agents** page lists registered installations. For CLI-based enrollment, administrators can still use the [enrollment API](API_CONTRACT.md) with the dashboard credential and workspace ID:
 
 ```powershell

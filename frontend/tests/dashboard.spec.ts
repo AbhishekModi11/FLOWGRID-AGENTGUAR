@@ -13,7 +13,8 @@ const labEnabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&process.env.FLOWGRID_
 let service:ChildProcess|undefined;
 let uploader:ChildProcess|undefined;
 async function start(){
- const child=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],{cwd:backend,stdio:["ignore","ignore","pipe"],windowsHide:true});
+ const child=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],
+  {cwd:backend,stdio:["ignore","ignore","pipe"],windowsHide:true,env:{...process.env,HEARTBEAT_SECONDS:"5"}});
  service=child;
  let diagnostic="unavailable";
  child.stderr?.on("data",chunk=>{
@@ -35,12 +36,15 @@ async function stop(){
  if(!child||child.exitCode!==null||child.signalCode!==null)return;
  await new Promise<void>(resolve=>{child.once("exit",()=>resolve());child.kill();});
 }
-test.afterEach(async()=>{
+function stopUploader(){
  if(uploader?.pid&&uploader.exitCode===null){
   if(process.platform==="win32")execFileSync("taskkill.exe",["/PID",String(uploader.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});
   else uploader.kill();
  }
  uploader=undefined;
+}
+test.afterEach(async()=>{
+ stopUploader();
  await stop();
 });
 async function login(page:Page,workspace:string,token:string){
@@ -174,7 +178,7 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
  test.setTimeout(300000);
  mkdirSync(screenshot,{recursive:true});
  await start();
- const account=JSON.parse(execFileSync(python,[fixture,"seed"],{encoding:"utf8"})) as {workspace:string;token:string};
+ const account=JSON.parse(execFileSync(python,[fixture,"seed"],{encoding:"utf8"})) as {workspace:string;other:string;token:string};
  await page.goto("/");
  await login(page,account.workspace,account.token);
  await expect(page.getByText("Backend connected")).toBeVisible();
@@ -195,6 +199,8 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
  const response=await enrollmentResponse;
  expect(response.status()).toBe(201);
  const installation=await response.json();
+ execFileSync(python,[fixture,"verify-installation",account.workspace,installation.agentId]);
+ await expect(page.getByRole("button",{name:"Complete Setup"})).toBeVisible();
  const root=path.resolve("../tests/.day1-live/lab",randomUUID());
  const state=path.join(root,"state");
  const workspace=path.join(root,"workspace");
@@ -204,12 +210,48 @@ test("Agent Lab prepares tasks for reviewed native execution and correlates real
  const env:NodeJS.ProcessEnv={...process.env,FLOWGRID_STATE_DIR:state,FLOWGRID_LAB_AGENT_ID:installation.agentId};
  delete env.DATABASE_URL;
  await expect(page.getByRole("button",{name:"Copy installation credential"})).toBeVisible();
- uploader=spawn(python,["-m","app.uploader"],{cwd:backend,stdio:"ignore",windowsHide:true,
-  env:{...env,FLOWGRID_API_URL:"http://127.0.0.1:8000",FLOWGRID_AGENT_TOKEN:installation.credential}});
+ function startUploader(){
+  uploader=spawn(python,["-m","app.uploader"],{cwd:backend,stdio:"ignore",windowsHide:true,
+   env:{...env,FLOWGRID_API_URL:"http://127.0.0.1:8000",FLOWGRID_AGENT_TOKEN:installation.credential}});
+ }
+ startUploader();
  await expect(page.getByText("accepted at last heartbeat",{exact:true})).toBeVisible();
  await page.screenshot({path:path.join(screenshot,"agent-lab-connected.png"),fullPage:true,animations:"disabled"});
  await page.getByRole("button",{name:"Back to task preparation"}).click();
- await expect(page.getByRole("combobox",{name:"Agent",exact:true})).toHaveValue(installation.agentId);
+ const selector=page.getByRole("combobox",{name:"Agent",exact:true});
+ await expect(selector).toHaveValue(installation.agentId);
+ await page.reload();
+ await expect(selector).toHaveValue(installation.agentId);
+ await expect(page.getByRole("button",{name:"View Diagnostics"})).toBeVisible();
+ await page.getByRole("link",{name:"Agents",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Disposable Codex",exact:true})).toBeVisible();
+ await page.getByRole("link",{name:"Agent Lab",exact:true}).click();
+ await expect(selector).toHaveValue(installation.agentId);
+ async function switchWorkspace(id:string){
+  await page.getByRole("button",{name:/^Workspace /}).click();
+  await page.getByRole("textbox",{name:"Switch workspace"}).fill(id);
+  await page.getByRole("button",{name:"Switch workspace",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Workspace "+id.slice(0,8)})).toBeVisible();
+  await page.getByRole("link",{name:"Agent Lab",exact:true}).click();
+ }
+ await switchWorkspace(account.other);
+ await expect(page.getByText("No installations registered in this workspace.")).toBeVisible();
+ await switchWorkspace(account.workspace);
+ await expect(selector).toHaveValue(installation.agentId);
+ await stop();
+ await start();
+ await expect(page.getByText("Backend connected")).toBeVisible();
+ await expect(selector).toHaveValue(installation.agentId);
+ stopUploader();
+ const status=page.locator('[aria-label="Installation status"]');
+ await expect(status).toContainText("disconnected",{timeout:45000});
+ await expect(page.getByRole("button",{name:"Reconnect Agent"})).toBeVisible();
+ await expect(selector).toHaveValue(installation.agentId);
+ await page.screenshot({path:path.join(screenshot,"agent-lab-reconnect.png"),fullPage:true,animations:"disabled"});
+ startUploader();
+ await expect(status).toContainText(/^Connected/);
+ await expect(selector).toHaveValue(installation.agentId);
+ execFileSync(python,[fixture,"verify-installation",account.workspace,installation.agentId]);
  const launcher=path.resolve("../tests/agent_lab.py");
  for(const [name,expected] of [["ordinary.txt","after\n"],["protected-canary.txt","before\n"]]){
   const target=path.join(workspace,name);

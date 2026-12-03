@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,15 +25,28 @@ async def seed():
     try:
         async with async_sessionmaker(engine)() as db, db.begin():
             organization, workspace, user, viewer = uid(), uid(), uid(), uid()
+            other = uid()
             token = "fgd_" + secrets.token_urlsafe(32)
             viewer_token = "fgd_" + secrets.token_urlsafe(32)
             await db.execute(d.organizations.insert().values(id=organization, name="Synthetic browser fixture"))
             await db.execute(d.workspaces.insert().values(id=workspace, organization_id=organization, name="Canary workspace"))
+            await db.execute(d.workspaces.insert().values(id=other, organization_id=organization, name="Other workspace"))
             await db.execute(d.users.insert(), [{"id": user, "token_hash": digest(token)},
                                                  {"id": viewer, "token_hash": digest(viewer_token)}])
             await db.execute(d.memberships.insert(), [{"user_id": user, "workspace_id": workspace, "role": "admin"},
+                                                       {"user_id": user, "workspace_id": other, "role": "admin"},
                                                        {"user_id": viewer, "workspace_id": workspace, "role": "viewer"}])
-        print(json.dumps({"workspace": workspace, "token": token, "viewer": viewer_token}))
+        print(json.dumps({"workspace": workspace, "other": other, "token": token, "viewer": viewer_token}))
+    finally:
+        await engine.dispose()
+
+
+async def verify_installation(workspace, agent):
+    engine = d.engine_for(os.environ["DATABASE_URL"])
+    try:
+        async with engine.connect() as db:
+            actual = (await db.execute(select(d.agents.c.id).where(d.agents.c.workspace_id == workspace))).scalars().all()
+            assert actual == [agent], "Expected exactly one registered installation in the fixture workspace"
     finally:
         await engine.dispose()
 
@@ -93,3 +107,5 @@ if __name__ == "__main__":
         asyncio.run(apply_fixture_policy())
     elif sys.argv[1] == "lab":
         asyncio.run(upload_lab_outbox())
+    elif sys.argv[1] == "verify-installation":
+        asyncio.run(verify_installation(*sys.argv[2:]))
