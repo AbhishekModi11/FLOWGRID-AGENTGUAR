@@ -92,3 +92,21 @@ Edit the ignored `.env` with the direct endpoint of an authorized Neon database.
 Save the dashboard setup credential in an authorized secret store. Register an agent using the dashboard credential and workspace ID, then store the returned installation credential separately. Start the uploader in a separate shell from the same backend directory with `FLOWGRID_API_URL`, `FLOWGRID_AGENT_TOKEN`, and `FLOWGRID_STATE_DIR` set. Start it with `.venv/Scripts/python -m app.uploader`. Keep these variables out of the Codex hook process and shell history. Set `FLOWGRID_APPROVED_POLICY_SHA256` and `FLOWGRID_POLICY_PATH` only when approving a specific policy digest for activation.
 
 OpenAPI is available at `/openapi.json` and `/docs`. See the [API contract](docs/API_CONTRACT.md), [SSE protocol](docs/REALTIME_PROTOCOL.md), and [Phase 2A report](docs/DAY_2_BACKEND_REPORT.md).
+
+## Phase 2B dashboard
+
+Start the authorized backend on loopback and provision a workspace using the previous section. In a separate PowerShell window from the repository root:
+
+```powershell
+Set-Location frontend
+npm ci --cache ../backend/.cache/npm
+Copy-Item .env.example .env.local
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3000
+```
+
+Open http://127.0.0.1:3000 and sign in with the workspace ID and dashboard credential. Keep `FLOWGRID_BACKEND_URL` and `FLOWGRID_DASHBOARD_ORIGIN` server-side. Use HTTPS for remote environments. Run the agent uploader separately to see authenticated native activity.
+
+For verification run `npm run lint`, `npm run typecheck`, and `npm test`. The Playwright integration expects an authorized disposable `DATABASE_URL`, `FLOWGRID_TEST_DATABASE=1`, and `FLOWGRID_NATIVE_RUN` pointing to a fresh successful `tests/live_canary.py run` directory. With local ports 3000 and 8000 free, run `npm run test:e2e`. The default browser is installed Microsoft Edge. Set `FLOWGRID_TEST_BROWSER=chrome` to use Chrome instead.
+
+See [frontend architecture](docs/FRONTEND_ARCHITECTURE.md), [integration](docs/FRONTEND_API_INTEGRATION.md), and the [Phase 2B report](docs/DAY_2_FRONTEND_REPORT.md).

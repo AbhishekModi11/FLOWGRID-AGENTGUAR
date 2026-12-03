@@ -1,5 +1,11 @@
 # Project progress
 
+## Phase 2B
+
+- Implemented the authenticated Next.js command center and governance views against the existing FastAPI contracts.
+- Retained the approved orbital design, accessible fallback, and distinct native coverage and connection states. See the [Phase 2B report](DAY_2_FRONTEND_REPORT.md).
+- Verified production browser ingestion from fresh native canary outboxes, reconnect and stale behavior, policy acknowledgment, incident evidence, and responsive fallback. Captured five local screenshots with no credentials.
+
 ## Phase 2A.1
 
 - Profiled the 50-agent workload and found workspace publication contention and connection acquisition were the main sources of tail latency.
@@ -33,4 +39,4 @@
 | Docker Desktop Linux engine endpoint unavailable in preflight | Local container-based services remain blocked until the engine is available or a database alternative is approved. |
 | Neon credentials absent | The local PostgreSQL test instance verified schema and ingestion. Neon-specific connectivity remains unverified. |
 | Native coverage beyond verified patch path | Shell, MCP, and operational approval behavior require separate native acceptance cases. |
-| Dashboard pending | Phase 2A exposes REST and SSE. Frontend work requires its own phase. |
+| External deployment pending | Phase 2B is product implementation and local verification. |

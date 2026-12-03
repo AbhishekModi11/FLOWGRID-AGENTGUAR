@@ -1,5 +1,7 @@
 # Day 1 traceability
 
+Phase 2B coverage is recorded in the [frontend report](DAY_2_FRONTEND_REPORT.md) and [frontend tests](../frontend/tests/dashboard.spec.ts).
+
 | Task | Implementation | Verification evidence |
 | --- | --- | --- |
 | T01 Knowledge base | [Repository instructions](../AGENTS.md), [requirements](PRODUCT_REQUIREMENTS.md), [report](DAY_1_REPORT.md) | Existing design and specifications preserved. |

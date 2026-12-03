@@ -16,3 +16,7 @@ The [approved design reference](../references/dashboard-reference.webp) is prese
 - Keep text minimal and use concise labels where users need to understand state or act.
 
 Every production activity particle and metric must originate from real plugin events. Display explicit empty, stale, or unavailable states when evidence is absent. Ambient scene motion may continue without implying agent activity.
+
+## Phase 2B implementation
+
+Flowgrid uses a distinct violet shield, translucent tilted rings, pastel spheres arranged around the core, and a compact branded rail. The six metrics keep the approved agent, decision, policy, approval, and incident colors. The mobile inspector becomes a bottom overlay. WebGL adds light, depth, and slow floating motion, while corresponding HTML controls support keyboard, reduced-motion, and non-WebGL use.
