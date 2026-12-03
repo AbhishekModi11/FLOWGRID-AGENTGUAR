@@ -1,13 +1,15 @@
 import {test,expect,type Page} from "@playwright/test";
 import {execFileSync,spawn,type ChildProcess} from "node:child_process";
-import {mkdirSync} from "node:fs";
+import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {createHash,randomUUID} from "node:crypto";
 import path from "node:path";
 
 const backend=path.resolve("../backend");
 const python=path.join(backend,".venv",process.platform==="win32"?"Scripts/python.exe":"bin/python");
 const fixture=path.resolve("tests/native_fixture.py");
-const screenshot=path.resolve("../docs/screenshots");
+const screenshot=path.resolve(process.env.FLOWGRID_SCREENSHOT_DIR??"../docs/screenshots");
 const enabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&!!process.env.FLOWGRID_NATIVE_RUN;
+const labEnabled=process.env.FLOWGRID_TEST_DATABASE==="1"&&process.env.FLOWGRID_LAB_NATIVE==="1";
 let service:ChildProcess|undefined;
 async function start(){
  const child=spawn(python,["-m","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--no-access-log"],{cwd:backend,stdio:["ignore","ignore","pipe"],windowsHide:true});
@@ -70,6 +72,15 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  await expect(page.getByRole("button",{name:/1 Blocked decisions/i})).toBeVisible();
  await page.getByRole("button",{name:/blocked decisions/i}).click();
  await expect(page.getByRole("complementary",{name:"Properties inspector"}).getByRole("heading",{name:"Blocked decisions"})).toBeVisible();
+ const stage=page.getByTestId("orbital-scene");
+ await expect(stage.locator(".orbit-ring")).toHaveCount(3);
+ await expect(stage.locator(".orb__sphere")).toHaveCount(7);
+ await expect(stage.locator(".orb--green .orb__sphere")).toHaveCSS("animation-name","orb-spin");
+ await expect(stage.locator(".orb--green .orb__content")).toHaveCSS("animation-name","none");
+ await expect(stage.locator(".orb--green .orb__label")).toHaveCSS("animation-name","none");
+ const coreSphere=stage.locator(".orb--core .orb__sphere");
+ const dimensions=await coreSphere.evaluate(element=>({width:element.clientWidth,height:element.clientHeight}));
+ expect(dimensions.width).toBe(dimensions.height);
  const sample=await page.evaluate(async()=>{
   const times:number[]=[];
   await new Promise<void>(resolve=>{
@@ -86,6 +97,7 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  console.log("Browser performance sample",JSON.stringify(sample));
  await page.screenshot({path:path.join(screenshot,"command-center.png"),fullPage:true,animations:"disabled"});
  await page.emulateMedia({reducedMotion:"reduce"});
+ await expect(stage.locator(".orb--green .orb__sphere")).toHaveCSS("animation-name","none");
  await page.getByRole("link",{name:"Incidents",exact:true}).first().click();
  await page.getByRole("button",{name:/protected/i}).click();
  await expect(page.getByRole("heading",{name:"Resolution workflow"})).toBeVisible();
@@ -147,4 +159,91 @@ test("native Codex telemetry, policy controls, SSE restart, and responsive views
  await expect(page.getByRole("button",{name:"Open command center"})).toBeVisible();
  expect((await page.request.get("/api/gateway/agents")).status()).toBe(401);
  expect(errors).toEqual([]);
+});
+
+test("Agent Lab prepares tasks for reviewed native execution and correlates real evidence",async({page,browser})=>{
+ test.skip(!labEnabled,"Requires explicitly authorized live Codex and disposable PostgreSQL");
+ test.setTimeout(300000);
+ mkdirSync(screenshot,{recursive:true});
+ await start();
+ const account=JSON.parse(execFileSync(python,[fixture,"seed"],{encoding:"utf8"})) as {workspace:string;token:string};
+ await page.goto("/");
+ await login(page,account.workspace,account.token);
+ await expect(page.getByText("Backend connected")).toBeVisible();
+ await page.getByRole("link",{name:"Agent Lab",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Agent Lab",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Prepare Task"})).toBeDisabled();
+ await page.getByRole("button",{name:"Generate code"}).click();
+ await expect(page.getByRole("textbox",{name:"Instructions",exact:true})).toHaveValue(/calculator/);
+ await page.getByRole("button",{name:"Clear input"}).click();
+ await page.screenshot({path:path.join(screenshot,"agent-lab-idle.png"),fullPage:true,animations:"disabled"});
+ const response=await fetch("http://127.0.0.1:8000/api/v1/agents/register",{method:"POST",
+  headers:{Authorization:"Bearer "+account.token,"X-Workspace-Id":account.workspace,"Content-Type":"application/json"},
+  body:JSON.stringify({harness:"codex",harnessVersion:"0.172.0",pluginVersion:"0.2.0",capabilities:["hooks"]})});
+ expect(response.status).toBe(201);
+ const installation=await response.json();
+ expect((await fetch("http://127.0.0.1:8000/api/v1/agents/heartbeat",{method:"POST",
+  headers:{Authorization:"Bearer "+installation.credential,"Content-Type":"application/json"},body:"{}"})).ok).toBe(true);
+ await expect(page.getByRole("combobox",{name:"Agent",exact:true}).locator("option").filter({hasText:"connected"})).toHaveCount(1);
+ await page.getByRole("combobox",{name:"Agent",exact:true}).selectOption(installation.agentId);
+ const root=path.resolve("../tests/.day1-live/lab",randomUUID());
+ const state=path.join(root,"state");
+ const workspace=path.join(root,"workspace");
+ mkdirSync(state,{recursive:true});
+ mkdirSync(workspace);
+ writeFileSync(path.join(workspace,".flowgrid-fixture-root"),"");
+ const env:NodeJS.ProcessEnv={...process.env,FLOWGRID_STATE_DIR:state,FLOWGRID_LAB_AGENT_ID:installation.agentId};
+ delete env.DATABASE_URL;
+ const launcher=path.resolve("../tests/agent_lab.py");
+ for(const [name,expected] of [["ordinary.txt","after\n"],["protected-canary.txt","before\n"]]){
+  const target=path.join(workspace,name);
+  const hash=()=>createHash("sha256").update(readFileSync(target)).digest("hex");
+  writeFileSync(target,"before\n");
+  const before=hash();
+  await page.getByLabel("Task title").fill("Verify "+name);
+  await page.getByRole("combobox",{name:"Execution mode",exact:true}).selectOption("verification");
+  await page.getByRole("textbox",{name:"Instructions",exact:true}).fill(
+   "Use native apply_patch exactly once to update "+name+" from before to after. Use the bare filename. Do not retry or use other tools.");
+  await page.getByRole("button",{name:"Prepare Task"}).click();
+  const file=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Download task for local review"}).click();
+  const download=await file;
+  const packet=path.join(root,download.suggestedFilename());
+  await download.saveAs(packet);
+  expect(hash()).toBe(before);
+  const declined=execFileSync(python,[launcher,packet],{env,input:"NO\n",encoding:"utf8",timeout:20000});
+  expect(declined).toContain("Task did not launch.");
+  expect(hash()).toBe(before);
+  const launched=execFileSync(python,[launcher,packet],{env,input:"RUN\n",encoding:"utf8",timeout:195000});
+  expect(launched).toContain("Native Codex process exit: 0");
+  console.log(launched.split(/\r?\n/).find(line=>line.startsWith("Native diagnostic codes:")));
+  expect(readFileSync(target,"utf8")).toBe(expected);
+  execFileSync(python,[fixture,"lab"],{env:{...env,FLOWGRID_TEST_AGENT_TOKEN:installation.credential}});
+  await expect(page.getByText("session-ended",{exact:true}).first()).toBeVisible();
+  console.log("Agent Lab fixture evidence",JSON.stringify({name,before,after:hash()}));
+  if(name==="protected-canary.txt"){
+   expect(hash()).toBe(before);
+   await expect(page.getByRole("button",{name:/1 Blocked decisions/i})).toBeVisible();
+   await expect(page.getByRole("button",{name:/Understand/})).toBeVisible();
+   await page.getByRole("button",{name:/1 Blocked decisions/i}).click();
+   await page.screenshot({path:path.join(screenshot,"agent-lab-blocked.png"),fullPage:true,animations:"disabled"});
+  }else{
+   await expect(page.getByRole("button",{name:/1 Allowed decisions/i})).toBeVisible();
+   await page.screenshot({path:path.join(screenshot,"agent-lab-results.png"),fullPage:true,animations:"disabled"});
+  }
+ }
+ await page.getByRole("link",{name:"Command center",exact:true}).click();
+ await expect(page.getByRole("button",{name:/1 Allowed decisions/i})).toBeVisible();
+ await expect(page.getByRole("button",{name:/1 Blocked decisions/i})).toBeVisible();
+ const mobile=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+ const small=await mobile.newPage();
+ await small.goto("/agent-lab");
+ await login(small,account.workspace,account.token);
+ await expect(small.getByText("Backend connected")).toBeVisible();
+ await small.getByRole("button",{name:"Toggle navigation"}).click();
+ await small.getByRole("link",{name:"Agent Lab",exact:true}).click();
+ await expect(small.getByRole("heading",{name:"Agent Lab",exact:true})).toBeVisible();
+ expect(await small.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await small.screenshot({path:path.join(screenshot,"agent-lab-mobile.png"),fullPage:true,animations:"disabled"});
+ await mobile.close();
 });

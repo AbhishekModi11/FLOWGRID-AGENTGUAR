@@ -15,3 +15,7 @@
 ## MVP boundary
 
 Start with a single verified local harness and a small, explicit tool-coverage matrix. Demonstrate policy decisions, telemetry, and one incident end to end. Coding tasks stay in the original agent. Architecture choices and thresholds remain open in [Decisions](DECISIONS.md).
+
+## Agent Lab
+
+An authorized operator can prepare a task in the dashboard, review and start it locally, then inspect real session, policy and incident evidence. Task preparation and session end are separate from execution and objective verification.

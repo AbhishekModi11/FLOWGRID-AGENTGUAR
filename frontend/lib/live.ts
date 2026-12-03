@@ -29,7 +29,7 @@ export function useFeed(workspace:string){
     }));
    },300);
   };
-  const snapshot=()=>refresh("overview","agents","sessions","events","incidents","policies","approvals");
+  const snapshot=()=>refresh("overview","agents","sessions","events","incidents","policies","approvals","lab","lab-task");
   const wait=()=>new Promise<void>(resolve=>{
    const abort=()=>{clearTimeout(timer);resolve();};
    const timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve();},delay+Math.random()*200);
@@ -61,6 +61,8 @@ export function useFeed(workspace:string){
         if(topic==="incident")refresh("incidents","overview");
         if(topic==="agent"||topic==="health"||topic==="policy")refresh("agents","policies","overview");
         if(topic==="approval")refresh("approvals");
+        if(topic==="session"||topic==="tool"||topic==="approval"||topic==="model"||topic==="incident")refresh("lab-task");
+        if(topic==="task")refresh("lab","lab-task");
         useLive.setState(state=>({last:new Date().toISOString(),
          pulses:topic==="tool"||topic==="session"||topic==="approval"?[...state.pulses.slice(-11),pulse]:state.pulses,
          notifications:type==="incident.created"||type==="tool.blocked"||type==="approval.observed"?[pulse,...state.notifications.slice(0,3)]:state.notifications}));

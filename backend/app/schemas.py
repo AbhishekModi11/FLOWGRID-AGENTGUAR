@@ -44,6 +44,7 @@ class Event(Strict):
     sessionCallCount: Count | None = None
     repetitionCount: Count | None = None
     tokenUsage: Tokens | None = None
+    labTaskId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
 
     @property
     def occurred(self):
@@ -71,6 +72,8 @@ class Event(Strict):
             raise ValueError("Unexpected decision or incident")
         if self.tokenUsage and self.eventType != "PostModelRequest":
             raise ValueError("Unexpected token usage")
+        if self.labTaskId and self.eventType != "SessionStart":
+            raise ValueError("Unexpected task correlation")
         return self
 
 

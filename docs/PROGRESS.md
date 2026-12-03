@@ -1,5 +1,10 @@
 # Project progress
 
+## Phase 2D
+
+- Added local-review task preparation, installation-scoped session correlation, and the Agent Lab evidence view. Migration 0004 passed schema validation. See the [Agent Lab guide](AGENT_LAB_USER_GUIDE.md).
+- Verified actual native allow and deny outcomes through the browser and confirmed the shared Orbit counts. See the [Agent Lab test report](AGENT_LAB_TEST_REPORT.md) for measured results and remaining checks.
+
 ## Phase 2C
 
 - Added Windows application startup, local demo and deployment configuration. Native canaries verified protected reads and writes, repeated calls, an unauthorized MCP invocation, and a synchronized session budget.

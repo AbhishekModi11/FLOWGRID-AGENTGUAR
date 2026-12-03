@@ -25,3 +25,7 @@ Ingest `{"events":[...]}` with up to 100 Day 1 events and a total request size a
 Policy writes accept a versioned JSON `configuration` and optionally `active` and `target` (agent ID or `workspace`). Policy delivery returns canonical `configurationText` and SHA-256 `digest`. Ack binds policy ID, version, digest, and status. Policy deactivation stops distribution and does not erase active local protection. Incident steps require `agentId`, `stage`, `eventId`, and `outcome`. Only an authorized operator can attach evidence. There are no remote approval or remediation execution routes.
 
 Errors use a short `detail` code. Handle 401 for invalid credentials, 403 for insufficient scope, 404 for inaccessible object lookup, 409 for conflict or stale cursor, 413 for body limits, 422 for schema problems, 429 for rate limiting, and 503 for database or stream availability.
+
+## Agent Lab task metadata
+
+`GET /api/v1/tasks` lists up to 50 recent workspace task records. `POST /api/v1/tasks` accepts `id`, `agentId`, `title` and `mode` from an administrator or operator. Use a random 32-character lowercase hexadecimal ID and reuse it for request retries. Mode is `governed` or `verification`. The request contains metadata only. `GET /api/v1/tasks/{id}` returns the matching session, capped redacted timeline and correlated incident records. `task.prepared` is a workspace SSE update. Existing native SSE notifications trigger detail refresh.

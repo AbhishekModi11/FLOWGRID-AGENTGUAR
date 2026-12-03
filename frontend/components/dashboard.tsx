@@ -4,13 +4,14 @@ import dynamic from "next/dynamic";
 import {usePathname,useRouter} from "next/navigation";
 import {useState} from "react";
 import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from "@tanstack/react-query";
-import {Activity,ArrowDownRight,ArrowRight,Bell,ChevronDown,CircleDot,Clock3,Fingerprint,LayoutGrid,LogOut,RadioTower,Shield,ShieldAlert,SlidersHorizontal,Workflow,X} from "lucide-react";
+import {Activity,ArrowDownRight,ArrowRight,Bell,ChevronDown,CircleDot,Clock3,Fingerprint,LayoutGrid,LogOut,RadioTower,Shield,ShieldAlert,SlidersHorizontal,Terminal,Workflow,X} from "lucide-react";
 import {z} from "zod";
 import {agent,api,approval,incident,overview} from "../lib/api";
 import {useFeed,useLive} from "../lib/live";
 import {Orbit,spheres} from "./orbit";
 import {Analytics} from "./analytics";
 const Agents=dynamic(()=>import("./sections").then(module=>module.Agents));
+const AgentLab=dynamic(()=>import("./agent-lab"));
 const Sessions=dynamic(()=>import("./sections").then(module=>module.Sessions));
 const Policies=dynamic(()=>import("./sections").then(module=>module.Policies));
 const Incidents=dynamic(()=>import("./sections").then(module=>module.Incidents));
@@ -18,6 +19,7 @@ const Approvals=dynamic(()=>import("./sections").then(module=>module.Approvals))
 
 const nav=[
  {id:"overview",path:"/",label:"Command center",icon:LayoutGrid},
+ {id:"agent-lab",path:"/agent-lab",label:"Agent Lab",icon:Terminal},
  {id:"agents",path:"/agents",label:"Agents",icon:RadioTower},
  {id:"sessions",path:"/sessions",label:"Sessions",icon:Workflow},
  {id:"policies",path:"/policies",label:"Policies",icon:SlidersHorizontal},
@@ -97,6 +99,7 @@ function Shell({workspace,admin,section}:{workspace:string;admin:boolean;section
      <LastSync/></div>
     {status!=="live"&&status!=="connecting"&&<div role="status" className="warning"><ShieldAlert size={16}/>{connection}. {useLive.getState().last?"Showing stale data. ":""}{status==="expired"?<button onClick={logout}>Sign in again</button>:"Reconnecting automatically."}</div>}
     {section==="overview"&&<>
+      <Link className="text-link" href="/agent-lab">Open Agent Lab <ArrowRight size={16}/></Link>
       <div className="orbit-layout"><section className="orbital-card">
        <div className="scene-title"><div><p className="eyebrow">LIVE TOPOLOGY</p><h2>Governance orbit</h2></div><span className={"live-chip "+(status==="live"?"active":"")}><i/>{status==="live"?"Live event stream":"Stream offline"}</span></div>
        <Orbit overview={summary.data} approvals={approvals.data?(approvals.data.length<100?approvals.data.length:undefined):undefined} selected={selected} onSelect={setSelected}/>
@@ -116,6 +119,7 @@ function Shell({workspace,admin,section}:{workspace:string;admin:boolean;section
       {incidents.data?.slice(0,3).map(item=><div className="mini-row" key={item.id}><ShieldAlert size={17}/><div><strong>{item.details.reasonCode??"Policy incident"}</strong><small>{fmtTime(item.created_at)}</small></div><span className="tag red">{item.status}</span></div>)}
       {!incidents.data?.length&&<p className="muted">{incidents.isPending?"Loading incidents…":"No incidents recorded."}</p>}</section></div>
     </>}
+    {section==="agent-lab"&&<AgentLab workspace={workspace}/>}
     {section==="agents"&&<Agents workspace={workspace}/>}
     {section==="sessions"&&<Sessions workspace={workspace}/>}
     {section==="policies"&&<Policies workspace={workspace} admin={admin}/>}

@@ -43,6 +43,11 @@ agents = table("agents", key(), ref("workspace_id", "workspaces.id"), Column("me
                Column("applied_policy", String(64)), Column("policy_status", String(16)))
 credentials = table("agent_credentials", key("token_hash"), ref("agent_id", "agents.id"),
                     utc("revoked_at", nullable=True))
+lab_tasks = table("lab_tasks", key(), ref("workspace_id", "workspaces.id"),
+                  ref("agent_id", "agents.id"), ref("requested_by", "users.id"),
+                  Column("title", String(80), nullable=False), Column("mode", String(16), nullable=False),
+                  utc("created_at", default=True))
+Index("ix_lab_tasks_workspace_created", lab_tasks.c.workspace_id, lab_tasks.c.created_at)
 sessions = table("sessions", ref("agent_id", "agents.id", primary=True), key(),
                  utc("first_seen"), utc("started_at", nullable=True), utc("ended_at", nullable=True))
 tools = table("tool_calls", ref("agent_id", "agents.id", primary=True), key(),

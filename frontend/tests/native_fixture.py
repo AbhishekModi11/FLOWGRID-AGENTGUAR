@@ -72,6 +72,16 @@ async def apply_fixture_policy():
             assert status == "applied" and target.is_file()
 
 
+async def upload_lab_outbox():
+    directory = Path(os.environ["FLOWGRID_STATE_DIR"]).resolve(strict=True)
+    if directory.parent.parent != ROOT / "tests/.day1-live/lab" or directory.name != "state":
+        raise ValueError("Expected an Agent Lab fixture outbox")
+    queue = Queue(directory / "agentguard.sqlite")
+    async with httpx.AsyncClient(base_url="http://127.0.0.1:8000/api/v1/", timeout=10,
+                                 headers={"Authorization": "Bearer " + os.environ["FLOWGRID_TEST_AGENT_TOKEN"]}) as client:
+        assert await flush(client, queue, 100) > 0
+
+
 if __name__ == "__main__":
     if os.getenv("FLOWGRID_TEST_DATABASE") != "1":
         raise SystemExit("Explicit disposable database authorization required")
@@ -81,3 +91,5 @@ if __name__ == "__main__":
         asyncio.run(deliver(sys.argv[1]))
     elif sys.argv[1] == "apply-policy":
         asyncio.run(apply_fixture_policy())
+    elif sys.argv[1] == "lab":
+        asyncio.run(upload_lab_outbox())

@@ -66,6 +66,10 @@ function run() {
       reasonCode: null, durationMs: null, hookElapsedMs: null, sessionCallCount: null,
       repetitionCount: null, tokenUsage: null,
     };
+    const task = process.env.FLOWGRID_LAB_TASK;
+    if (eventName === 'SessionStart' && input.source === 'startup' && task && /^[a-f0-9]{32}$/.test(task)) {
+      event.labTaskId = task;
+    }
     if (eventName === 'PreToolUse') {
       const root = process.env.FLOWGRID_WORKSPACE_ROOT;
       if (!root || !isAbsolute(root)) throw Error('missing-workspace-root');

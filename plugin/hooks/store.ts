@@ -13,6 +13,7 @@ export type Event = {
   sanitizedResource: string | null; reasonCode: string | null; durationMs: number | null;
   hookElapsedMs: number | null; sessionCallCount: number | null; repetitionCount: number | null;
   tokenUsage: { input: number; output: number } | null;
+  labTaskId?: string;
 };
 
 export function openStore(path: string) {

@@ -18,3 +18,7 @@
 - `PreToolUse` has no supported native ask decision. `PermissionRequest` applies when Codex would already request approval. Post-execution hooks cannot undo side effects.
 
 Publish coverage only for verified harness versions, trusted configurations, and tested paths. See the [technical preflight](TECHNICAL_PREFLIGHT.md).
+
+## Agent Lab local execution
+
+Agent Lab preparation stores task metadata only. The exported instruction file stays under the local operator's control. Read [launcher security](AGENT_RUNNER_SECURITY.md) for reviewed launch constraints, correlation boundaries and limitations.

@@ -33,3 +33,11 @@ Phase 2B coverage is recorded in the [frontend report](DAY_2_FRONTEND_REPORT.md)
 | Native enforcement | [Phase 2C canaries](../tests/native_phase2c.py), [enforcement coverage](ENFORCEMENT_COVERAGE.md) |
 | Resolution and policy activation | [Backend integration tests](../backend/tests/test_phase2c.py), [policy synchronizer](../backend/app/uploader.py), [baseline policy](../plugin/hooks/runtime.ts) |
 | Security, recovery and benchmark | [Security audit](SECURITY_AUDIT.md), [integration report](DAY_2_INTEGRATION_REPORT.md), [backend tests](../backend/tests/test_backend.py) |
+
+## Day 2 Phase D
+
+| Requirement | Implementation and verification |
+| --- | --- |
+| Local launch and redacted correlation | [Launcher](../tests/agent_lab.py), [native hook](../plugin/hooks/runtime.ts), [task API](../backend/app/lab.py) |
+| User workflow and evidence | [Agent Lab view](../frontend/components/agent-lab.tsx), [browser tests](../frontend/tests/dashboard.spec.ts) |
+| Workspace isolation | [Backend task test](../backend/tests/test_agent_lab.py), [launcher security](AGENT_RUNNER_SECURITY.md) |

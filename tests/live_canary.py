@@ -49,16 +49,16 @@ def prepare():
     codex("plugin", "add", PLUGIN_ID, "--json")
 
 
-def list_hooks():
+def list_hooks(cwd=ROOT, env=None):
     requests = [
         {"id": 1, "method": "initialize", "params": {
             "clientInfo": {"name": "flowgrid-live-canary", "version": "0.1.0"}
         }},
         {"method": "initialized"},
-        {"id": 2, "method": "hooks/list", "params": {"cwds": [str(ROOT)]}},
+        {"id": 2, "method": "hooks/list", "params": {"cwds": [str(cwd)]}},
     ]
     with subprocess.Popen(
-        [CODEX, "app-server"], cwd=ROOT, env=environment(), text=True,
+        [CODEX, "app-server"], cwd=cwd, env=environment() if env is None else env, text=True,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     ) as server:
         try:
@@ -74,8 +74,8 @@ def list_hooks():
             server.terminate()
 
 
-def verified_hooks():
-    hooks = list_hooks()
+def verified_hooks(cwd=ROOT, env=None):
+    hooks = list_hooks(cwd, env)
     if len(hooks) != len(EVENTS) or {hook["eventName"] for hook in hooks} != EVENTS:
         raise RuntimeError("Unexpected hook registrations")
     for hook in hooks:

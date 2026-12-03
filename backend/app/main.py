@@ -230,6 +230,8 @@ def create_app(*, profile_ingestion=False):
 
     from .routes import router
     app.include_router(router, prefix="/api/v1")
+    from .lab import router as lab_router
+    app.include_router(lab_router, prefix="/api/v1")
     return app
 
 

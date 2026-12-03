@@ -115,7 +115,7 @@ async def ingest(db, workspace, agent, batch):
     notices = []
     unique = {}
     for event in batch:
-        payload = event.model_dump(mode="json")
+        payload = event.model_dump(mode="json", exclude={"labTaskId"} if event.labTaskId is None else None)
         if event.eventId in unique and unique[event.eventId][1] != payload:
             raise HTTPException(409, "event_id_conflict")
         unique[event.eventId] = (event, payload)

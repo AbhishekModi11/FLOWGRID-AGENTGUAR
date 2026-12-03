@@ -2,6 +2,8 @@
 
 Runtime governance, security enforcement and real-time observability for AI coding agents.
 
+Use [Agent Lab](docs/AGENT_LAB_USER_GUIDE.md) to prepare tasks and explicitly start reviewed Codex sessions from the local terminal.
+
 ## Project Information
 
 - Organization: Flowgrid
