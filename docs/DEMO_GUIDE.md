@@ -2,6 +2,8 @@
 
 From the repository root, prepare the backend virtual environment and build the locked frontend once using the [README](../README.md). Provide an authorized PostgreSQL URL in the backend's ignored .env or via the process environment. Use a disposable separate database for demonstration. Start and verify the application with PowerShell.
 
+Start PostgreSQL separately before running `Check`. In PowerShell, run each command on its own line. If `DATABASE_URL` is missing, use `backend/.env.example` as a template for `backend/.env` and set the URL for your authorized database. A value set only in a previous PowerShell session is unavailable to a new session.
+
 ```powershell
 .\deployment\flowgrid.ps1 Check
 .\deployment\flowgrid.ps1 Start

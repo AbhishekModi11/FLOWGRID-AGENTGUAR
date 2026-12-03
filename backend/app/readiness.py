@@ -26,6 +26,9 @@ def main():
     parser.add_argument("--migrate", action="store_true")
     args = parser.parse_args()
     load_dotenv()
+    if not os.getenv("DATABASE_URL", "").strip():
+        parser.exit(1, "Set DATABASE_URL in the current PowerShell session or in backend/.env. "
+                    "See docs/DEMO_GUIDE.md for setup.\n")
     try:
         if args.migrate:
             command.upgrade(Config("alembic.ini"), "head")
