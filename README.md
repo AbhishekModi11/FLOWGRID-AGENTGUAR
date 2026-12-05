@@ -1,36 +1,21 @@
-# 🛡️ Flowgrid AgentGuard — Runtime Governance for AI Coding Agents
+# Flowgrid AgentGuard
 
-<p align="center">
-  <img alt="TypeScript plugin" src="https://img.shields.io/badge/Plugin-TypeScript-3178C6?style=for-the-badge&amp;logo=typescript">
-  <img alt="FastAPI backend" src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&amp;logo=fastapi">
-  <img alt="Next.js frontend" src="https://img.shields.io/badge/Frontend-Next.js-111111?style=for-the-badge&amp;logo=nextdotjs">
-  <img alt="PostgreSQL database" src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&amp;logo=postgresql">
-  <img alt="Local MVP status" src="https://img.shields.io/badge/Status-Local%20MVP-6D28D9?style=for-the-badge">
-</p>
+**Runtime governance for Codex sessions that evaluates supported tool calls before execution and records what actually happened.**
 
-<p align="center"><strong>Protect · Observe · Resolve</strong></p>
+Built as a **Flowgrid internship engineering project**. Operators prepare tasks in Agent Lab, review and start them locally, and inspect redacted tool decisions, execution outcomes, and linked incidents.
 
-<p align="center">
-  Govern supported Codex actions before execution, follow redacted activity in real time, and investigate incidents with recorded evidence.
-</p>
+[Quickstart](#9-local-setup-and-demonstration) · [How the operator and agent work together](#5-agent-lab) · [Recorded evidence](#recorded-evidence) · [Architecture](#4-system-architecture) · [API documentation](docs/API_CONTRACT.md)
 
-<p align="center">
-  <a href="#5-agent-lab">Agent Lab</a> ·
-  <a href="#4-system-architecture">Architecture</a> ·
-  <a href="#application-screenshots-from-live-test-runs">Test Results</a> ·
-  <a href="docs/API_CONTRACT.md">API Documentation</a> ·
-  <a href="#9-local-setup-and-demonstration">Getting Started</a>
-</p>
+## Recorded evidence
 
----
+| Live scenario | Result |
+| --- | --- |
+| Ordinary native patch | AgentGuard allowed the patch, Codex changed the disposable file, and Agent Lab showed its execution result. [Application screenshot](docs/screenshots/final-day-results.png) |
+| Protected-file patch | AgentGuard blocked the patch, the fixture's SHA-256 remained unchanged, and Agent Lab displayed the linked incident. [Application screenshot](docs/screenshots/final-day-blocked.png) |
+| Uploader disconnected | Agent Lab retained the registered installation. Reconnecting with the same credential restored its authenticated heartbeat. [Application screenshot](docs/screenshots/final-day-reconnect.png) |
+| Calculator task | Codex created the calculator and test files through an allowed patch. Five shell calls were blocked. All five calculator tests passed in a separate operator-run check. [Verification details](#8-validation-and-performance) |
 
-## Executive Summary
-
-**Flowgrid AgentGuard** is a Flowgrid internship engineering project that brings runtime governance and observability to native Codex sessions. Its TypeScript plugin evaluates supported actions against local policies. A FastAPI backend stores redacted events in PostgreSQL and streams committed activity to the Next.js dashboard. Operators can prepare tasks in Agent Lab, approve each launch locally, and inspect policy decisions, execution outcomes, and incident evidence.
-
-![Flowgrid AgentGuard orbital command center](docs/screenshots/governance-orbit-animation.png)
-
-*Local command center captured during a disposable native verification run.*
+[See all application captures inline](#application-screenshots-from-live-test-runs).
 
 ## 1. The problem
 
