@@ -36,8 +36,8 @@ def launch(path):
     if os.name != "nt" or not CODEX:
         raise ValueError("Agent Lab requires the verified Windows Codex installation")
     packet = read_packet(path)
-    state = Path(os.environ["FLOWGRID_STATE_DIR"]).resolve(strict=True)
     base = (FIXTURE / "lab").resolve(strict=True)
+    state = Path(os.getenv("FLOWGRID_STATE_DIR", str(base / packet["agentId"] / "state"))).resolve(strict=True)
     if (base != ROOT / "tests" / ".day1-live" / "lab" or state.parent.parent != base
             or not re.fullmatch(r"[a-z0-9-]{1,64}", state.parent.name) or state.name != "state"):
         raise ValueError("Expected the disposable lab state directory")
@@ -45,7 +45,7 @@ def launch(path):
     workspace = expected.resolve(strict=True)
     if workspace != expected or not (workspace / ".flowgrid-fixture-root").is_file():
         raise ValueError("Expected the disposable lab workspace marker")
-    if packet["agentId"] != os.environ.get("FLOWGRID_LAB_AGENT_ID"):
+    if packet["agentId"] != os.environ.get("FLOWGRID_LAB_AGENT_ID", state.parent.name):
         raise ValueError("Task is assigned to another installation")
     allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "USERPROFILE", "APPDATA",
                "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH",

@@ -1,5 +1,13 @@
 # Agent Lab local guide
 
+## Shortest Windows setup
+
+Start the built application with `.\deployment\flowgrid.ps1 Start` and open [Agent Lab](http://127.0.0.1:3000/agent-lab). Use the existing installation and copy its setup command. The command runs `.\deployment\connect-agent.ps1 -InstallationId <ID>`. On first connection, copy the existing installation credential when the script pauses. It reads the clipboard directly and saves the credential using Windows user-bound encryption only after an authenticated heartbeat. Run the same command to reconnect. Use `-ReplaceCredential` only to replace the locally saved value with another valid credential for the same installation.
+
+Leave the uploader terminal open. Download the prepared task and run `python tests/agent_lab.py 'PATH_TO_DOWNLOADED_TASK_JSON'` in a second terminal at the repository root. Review the exact task and type `RUN`. Stop the uploader with Ctrl+C and stop the owned application with `.\deployment\flowgrid.ps1 Stop`.
+
+Setup creates missing fixtures in the disposable slot only. The protected scenario uses `protected-canary.txt`, which matches the existing mandatory local policy. Check its SHA-256 with `Get-FileHash` before and after. The bug investigation uses `average.py` and `test_average.py`. The remediation template creates a permitted alternative after an observed denial. Record only actual outcomes.
+
 Run these commands from the repository root after configuring the authorized PostgreSQL database, installing the existing locked dependencies and building the frontend.
 
 ```powershell

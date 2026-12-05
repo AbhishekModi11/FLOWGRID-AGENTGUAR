@@ -96,6 +96,7 @@ class Enrollment(Strict):
 
 
 class Heartbeat(Strict):
+    expectedAgentId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
     degraded: bool = False
     backlog: Count = 0
     dropped: Count = 0

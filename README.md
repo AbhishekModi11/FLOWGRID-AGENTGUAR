@@ -2,6 +2,8 @@
 
 Runtime governance, security enforcement and real-time observability for AI coding agents.
 
+On Windows, run `.\deployment\flowgrid.ps1 Start`, then use the selected installation's setup command in Agent Lab. The [shortest local setup](docs/AGENT_LAB_USER_GUIDE.md#shortest-windows-setup) covers first connection, reconnection and local task confirmation.
+
 Use [Agent Lab](docs/AGENT_LAB_USER_GUIDE.md) to prepare tasks and explicitly start reviewed Codex sessions from the local terminal.
 
 ## Project Information

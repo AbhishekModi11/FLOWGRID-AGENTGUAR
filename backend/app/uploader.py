@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import os
 import random
+import re
 import sqlite3
 import subprocess
 import tempfile
@@ -162,6 +163,10 @@ async def sync_policy(client, target, approved, engine):
 
 
 async def main():
+    credential = os.getenv("FLOWGRID_AGENT_TOKEN", "").strip()
+    if not re.fullmatch(r"fga_[A-Za-z0-9_-]{43}", credential):
+        raise SystemExit("Expected the complete installation credential starting with fga_. No data was sent.")
+    expected = os.getenv("FLOWGRID_LAB_AGENT_ID")
     root = Path(os.environ["FLOWGRID_STATE_DIR"])
     base = os.environ["FLOWGRID_API_URL"].rstrip("/") + "/api/v1/"
     parsed = urlsplit(base)
@@ -178,18 +183,23 @@ async def main():
     failures = 0
     next_heartbeat = 0.0
     async with httpx.AsyncClient(base_url=base, headers={
-        "Authorization": "Bearer " + os.environ["FLOWGRID_AGENT_TOKEN"],
+        "Authorization": "Bearer " + credential,
     }, timeout=10, trust_env=False) as client:
         while True:
             try:
                 queue = Queue(outbox) if outbox.is_file() else None
-                if queue:
-                    await flush(client, queue, size)
                 clock = asyncio.get_running_loop().time()
-                if clock >= next_heartbeat:
-                    response = await client.post("agents/heartbeat", json=queue.stats() if queue else {})
+                heartbeat_due = clock >= next_heartbeat
+                if heartbeat_due:
+                    heartbeat = queue.stats() if queue else {}
+                    if expected:
+                        heartbeat["expectedAgentId"] = expected
+                    response = await client.post("agents/heartbeat", json=heartbeat)
                     response.raise_for_status()
                     next_heartbeat = clock + response.json()["heartbeatSeconds"]
+                if queue:
+                    await flush(client, queue, size)
+                if heartbeat_due:
                     await sync_policy(client, Path(target) if target else None,
                                       os.getenv("FLOWGRID_APPROVED_POLICY_SHA256"), engine)
                 failures = 0
@@ -197,10 +207,11 @@ async def main():
             except (httpx.HTTPError, ValueError, OSError, sqlite3.Error, subprocess.TimeoutExpired) as error:
                 failures += 1
                 code = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
-                delay = 60 if code in {401, 403, 429} else min(60, interval * 2 ** min(failures, 8))
+                if code in {401, 403}:
+                    raise SystemExit("Uploader stopped. Credential rejected or assigned to a different installation. "
+                                     "Use the matching installation credential. Backlog retained.") from None
+                delay = 60 if code == 429 else min(60, interval * 2 ** min(failures, 8))
                 reason = {
-                    401: "credential rejected; check the saved installation credential",
-                    403: "installation lacks access; check its workspace and credential",
                     429: "service rate limited the uploader",
                 }.get(code, f"HTTP {code}" if code is not None else type(error).__name__)
                 print(f"uploader retry: {reason}; backlog retained", flush=True)
@@ -208,4 +219,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("Uploader stopped. Backlog retained.")

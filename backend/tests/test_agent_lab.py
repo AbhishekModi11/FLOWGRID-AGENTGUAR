@@ -10,6 +10,11 @@ def test_task_preparation_privacy_and_session_binding(server):
     client, (primary, secondary) = server
     agent, installed = enroll(client, primary)
     other_agent, other_installation = enroll(client, secondary)
+    mismatch = client.post("agents/heartbeat", headers=installed, json={"expectedAgentId": other_agent})
+    assert mismatch.status_code == 403
+    assert mismatch.json()["detail"] == "installation_mismatch"
+    assert client.get(f"agents/{agent}", headers=primary).json()["heartbeat"] is None
+    assert client.post("agents/heartbeat", headers=installed, json={"expectedAgentId": agent}).status_code == 200
     task = uuid4().hex
     body = {"id": task, "agentId": agent, "mode": "verification"}
     assert client.post("tasks", json=body).status_code == 401

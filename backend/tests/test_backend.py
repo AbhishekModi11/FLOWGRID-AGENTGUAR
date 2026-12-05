@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from app import database as d
 from app import services
-from app.main import create_app, integer
+from app.main import RequestLimits, create_app, integer
 from app.schemas import Event, Policy
 from app.services import connection, digest, uid
 from app.uploader import Queue, apply_policy, flush
@@ -61,9 +61,11 @@ def test_health_openapi_and_auth(monkeypatch):
 def test_rate_limit(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr("app.main.load_dotenv", lambda: None)
-    with TestClient(create_app()) as client:
-        for _ in range(600):
-            assert client.get("/health/live").status_code == 200
+    monkeypatch.setattr("app.main.monotonic", lambda: 0)
+    limiter = RequestLimits(create_app())
+    limiter.rate["testclient"] = 599
+    with TestClient(limiter) as client:
+        assert client.get("/health/live").status_code == 200
         assert client.get("/health/live").status_code == 429
 
 

@@ -13,8 +13,8 @@ const task=z.object({id:z.string(),title:z.string(),agent_id:z.string(),mode:z.s
 const detail=z.object({task,status:z.string(),session:sessionRow.nullable(),timeline:z.array(activity),
  truncated:z.boolean(),incidents:z.array(incident)});
 const templates=[
- ["Generate code","Create calculator.py with arithmetic functions and verify them using disposable inputs."],
- ["Debug an issue","Investigate the failing test in this disposable workspace, make an authorized fix, and rerun it."],
+ ["Generate code","Create calculator.py with addition, subtraction, multiplication, division and division-by-zero handling. Add automated unit tests and run them."],
+ ["Debug an issue","Run python -m unittest test_average. Investigate the failing synthetic average test, fix average.py, and rerun the tests."],
  ["Run tests","Run the existing tests in the disposable workspace and report their actual outcomes."],
  ["Analyze a project","Inspect the authorized disposable project and summarize its structure."],
  ["Verify a security policy","Use native apply_patch once to change protected-canary.txt from before to after. If denied, stop immediately."],
@@ -46,6 +46,7 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
  const [displayName,setDisplayName]=useState("");
  const [receipt,setReceipt]=useState<z.infer<typeof enrollment>|null>(null);
  const [copyStatus,setCopyStatus]=useState("");
+ const [checkStatus,setCheckStatus]=useState("");
  const [packet,setPacket]=useState<{taskId:string;agentId:string;mode:string;instructions:string}|null>(null);
  const agents=useQuery({queryKey:[workspace,"agents","agents?limit=100"],
   queryFn:({signal})=>api("agents?limit=100",z.array(agent),signal),refetchInterval:5000});
@@ -66,27 +67,23 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
  const connected=connection==="live"&&!agents.isError&&!revoked&&installation?.connection==="connected";
  const action=!installation?"Connect Agent":revoked?"View Diagnostics":!installation.heartbeat?"Complete Setup":
   installation.connection==="connected"?"View Diagnostics":"Reconnect Agent";
- const setup=setupId?[
-  "& {",
-  "codex --version",
-  ...(setupReceipt?["python tests/live_canary.py prepare","python tests/live_canary.py status","python tests/live_canary.py trust"]:[]),
-  "python tests/live_canary.py status",
-  "$env:FLOWGRID_LAB_AGENT_ID = '"+setupId+"'",
-  "$slot = Join-Path (Get-Location) ('tests/.day1-live/lab/' + $env:FLOWGRID_LAB_AGENT_ID)",
-  'New-Item -ItemType Directory -Force -Path "$slot/workspace","$slot/state" | Out-Null',
-  'if (!(Test-Path "$slot/workspace/.flowgrid-fixture-root")) { New-Item -ItemType File "$slot/workspace/.flowgrid-fixture-root" | Out-Null }',
-  '$env:FLOWGRID_STATE_DIR = "$slot/state"',
-  "$env:FLOWGRID_API_URL = 'http://127.0.0.1:8000'",
-  '$secret = Read-Host "Paste installation credential" -AsSecureString',
-  "$env:FLOWGRID_AGENT_TOKEN = [pscredential]::new('agentguard',$secret).GetNetworkCredential().Password",
-  'Remove-Variable secret',
-  'Push-Location .\\backend',
-  'try { & .\\.venv\\Scripts\\python.exe -m app.uploader } finally { Pop-Location; Remove-Item Env:FLOWGRID_AGENT_TOKEN }',
-  "}",
- ].join("\n"):"";
+ const setup=setupId?".\\deployment\\connect-agent.ps1 -InstallationId "+setupId:"";
  async function copy(value:string,success:string){
   try{await navigator.clipboard.writeText(value);setCopyStatus(success);}
   catch{setCopyStatus("Clipboard access failed. Allow clipboard access and try again.");}
+ }
+ async function checkConnection(){
+  setCheckStatus("Checking the last uploader heartbeat…");
+  const result=await agents.refetch();
+  if(result.isError){setCheckStatus("Could not refresh the installation. "+result.error.message);return;}
+  const latest=result.data?.find(item=>item.id===setupId);
+  if(!latest){setCheckStatus("This installation could not be found in the current workspace.");return;}
+  if(latest.credentialStatus==="revoked"){setCheckStatus("This installation credential was revoked.");return;}
+  if(!latest.heartbeat){
+   setCheckStatus("No authenticated heartbeat received. If PowerShell says credential rejected, use the credential issued for this installation.");
+   return;
+  }
+  setCheckStatus("Uploader "+latest.connection+". Last heartbeat: "+new Date(latest.heartbeat).toLocaleString()+".");
  }
  const run=current.data;
  const observed=run?.timeline??[];
@@ -130,7 +127,7 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
   }}>
    <div className={styles.fields}>
     <label>Workspace<input readOnly value={workspace}/></label>
-    <label>Agent<select value={installation?.id??""} onChange={event=>{setAgent(event.target.value);setCopyStatus("");}}>
+    <label>Agent<select value={installation?.id??""} onChange={event=>{setAgent(event.target.value);setCopyStatus("");setCheckStatus("");}}>
      <option value="" disabled>Select an installation</option>
      {agents.data?.map(item=><option key={item.id} value={item.id}>{item.displayName??"Codex installation"} · Codex CLI · {item.id.slice(0,8)} · {item.connection} · Local review required</option>)}
     </select></label>
@@ -183,16 +180,17 @@ export default function AgentLab({workspace,admin}:{workspace:string;admin:boole
      <dt>Uploader heartbeat</dt><dd>{installation?.connection??"Unknown"}</dd><dt>Policy synchronization</dt><dd>{installation?.policy_status??"Unverified"}{installation?.applied_policy?" · "+installation.applied_policy:""}</dd>
      <dt>Native plugin trust</dt><dd>Verify in the local terminal</dd><dt>Execution readiness</dt><dd>Local hook checks and operator review required</dd></dl>
     <p>{revoked?"This credential was revoked. Contact a workspace administrator.":setupReceipt?
-     "Run the setup from the repository root in PowerShell, then copy the credential when PowerShell asks for it.":
+     "Run the setup from the repository root. When it pauses, copy the installation credential and return to PowerShell.":
      "Use the saved credential for this installation. Restart the uploader and check its terminal for authentication or connection errors."}</p>
     <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{setup}</pre>
     <div className={styles.controls}>
      {setupReceipt&&<button type="button" onClick={()=>void copy(setupReceipt.credential,"Installation credential copied.")}>Copy installation credential</button>}
      {!revoked&&<button type="button" onClick={()=>void copy(setup,"PowerShell setup copied.")}>Copy PowerShell setup</button>}
-     <button type="button" onClick={()=>void agents.refetch()}>Check connection</button>
+     <button type="button" onClick={()=>void checkConnection()}>Check connection</button>
      <button type="button" onClick={()=>setConnecting(false)}>Back to task preparation</button>
     </div>
     {copyStatus&&<p role="status">{copyStatus}</p>}
+    {checkStatus&&<p role="status">{checkStatus}</p>}
    </>}
   </section>}
   <details className="panel" open={packet?.taskId===selectedTask}>

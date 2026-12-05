@@ -1,5 +1,10 @@
 # Project progress
 
+## Final-day Windows onboarding
+
+- Added a single local connection command for existing installations. It checks Codex, isolated hook trust and server readiness, then binds the credential to the selected installation via an authenticated heartbeat before saving it with Windows user-bound encryption.
+- Added disposable setup fixtures for the protected-file and average-debug scenarios. The native launcher can resolve the prepared installation's slot in a separate terminal without a credential.
+
 ## Phase 2D
 
 - Verified that Agent Lab restores the same persisted installation after refresh, navigation, workspace switch, backend restart and uploader reconnect. See the [persistence report](AGENT_CONNECTION_PERSISTENCE.md).

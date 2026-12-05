@@ -90,6 +90,8 @@ async def revoke(agent_id: str, principal: Dash, db: Db):
 
 @router.post("/agents/heartbeat", response_model=HeartbeatReceipt)
 async def heartbeat(data: Heartbeat, request: Request, principal: Agent, db: Db):
+    if data.expectedAgentId and data.expectedAgentId != principal.subject:
+        raise HTTPException(403, "installation_mismatch")
     await db.execute(select(d.workspaces.c.id).where(d.workspaces.c.id == principal.workspace).with_for_update())
     agent = await one(db, select(d.agents).where(d.agents.c.id == principal.subject).with_for_update())
     if agent["metadata"].get("revoked"):
