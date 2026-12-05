@@ -20,8 +20,12 @@ $FrontendOrigin = "http://127.0.0.1:$FrontendPort"
 
 function Owned-Processes {
     if (!(Test-Path -LiteralPath $Registry)) { return }
-    foreach ($Record in @(Get-Content -LiteralPath $Registry -Raw | ConvertFrom-Json)) {
-        $Process = Get-Process -Id $Record.id -ErrorAction SilentlyContinue
+    # Assign first so foreach enumerates the decoded array on Windows PowerShell 5.1.
+    $Records = Get-Content -LiteralPath $Registry -Raw | ConvertFrom-Json
+    foreach ($Record in $Records) {
+        $ProcessId = 0
+        if ($null -eq $Record -or ![int]::TryParse([string]$Record.id, [ref]$ProcessId) -or $ProcessId -le 0) { continue }
+        $Process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
         if ($Process -and $Process.StartTime.ToUniversalTime().Ticks.ToString() -eq $Record.started -and
             [string]::Equals($Process.Path,$Record.executable,[StringComparison]::OrdinalIgnoreCase)) {
             [pscustomobject]@{ Record=$Record; Process=$Process }
