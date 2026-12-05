@@ -1,10 +1,55 @@
-# Flowgrid AgentGuard
+# 🛡️ Flowgrid AgentGuard — Runtime Governance for AI Coding Agents
 
-**Runtime governance for Codex sessions that evaluates supported tool calls before execution and records what actually happened.**
+<p align="center">
+  <img alt="Codex CLI integration" src="https://img.shields.io/badge/Integration-Codex%20CLI-412991?style=for-the-badge">
+  <img alt="TypeScript plugin" src="https://img.shields.io/badge/Plugin-TypeScript-3178C6?style=for-the-badge&amp;logo=typescript">
+  <img alt="FastAPI backend" src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&amp;logo=fastapi">
+  <img alt="Next.js frontend" src="https://img.shields.io/badge/Frontend-Next.js-111111?style=for-the-badge&amp;logo=nextdotjs">
+  <img alt="PostgreSQL database" src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&amp;logo=postgresql">
+  <img alt="Local MVP status" src="https://img.shields.io/badge/Status-Local%20MVP-6D28D9?style=for-the-badge">
+</p>
 
-Built as a **Flowgrid internship engineering project**. Operators prepare tasks in Agent Lab, review and start them locally, and inspect redacted tool decisions, execution outcomes, and linked incidents.
+<p align="center"><strong>Govern supported Codex actions before execution, follow redacted activity live, and investigate incidents with recorded evidence.</strong></p>
 
-[Quickstart](#9-local-setup-and-demonstration) · [How the operator and agent work together](#5-agent-lab) · [Recorded evidence](#recorded-evidence) · [Architecture](#4-system-architecture) · [API documentation](docs/API_CONTRACT.md)
+<p align="center">
+  <a href="#application-screenshots-from-live-test-runs">Application Screenshots</a> ·
+  <a href="#recorded-evidence">Test Results</a> ·
+  <a href="#4-system-architecture">Architecture</a> ·
+  <a href="docs/API_CONTRACT.md">API Documentation</a> ·
+  <a href="#9-local-setup-and-demonstration">Getting Started</a>
+</p>
+
+---
+
+## Executive Summary
+
+**Flowgrid AgentGuard** is a Flowgrid internship engineering project for governing native Codex sessions. Its TypeScript plugin evaluates supported actions against local policies. FastAPI stores redacted events in PostgreSQL and streams committed activity to the Next.js dashboard. Operators prepare tasks in Agent Lab, confirm each launch locally, and inspect tool decisions, execution outcomes, and incidents.
+
+## Application screenshots from live test runs
+
+### Governance Orbit
+
+The workspace command center shows recorded activity from a disposable native verification run.
+
+![Flowgrid AgentGuard orbital command center](docs/screenshots/governance-orbit-animation.png)
+
+### Allowed native patch
+
+This Agent Lab capture shows the correlated timeline and execution result from the ordinary-file browser acceptance test.
+
+![Agent Lab showing an allowed native patch and its execution timeline](docs/screenshots/final-day-results.png)
+
+### Protected file denial
+
+This Agent Lab capture shows the blocked decision, linked incident and execution timeline. The protected fixture's SHA-256 was unchanged.
+
+![Agent Lab showing a blocked protected-file patch and linked incident](docs/screenshots/final-day-blocked.png)
+
+### Uploader disconnected
+
+The test stopped the uploader and waited for the disconnect threshold. The same registered installation remained visible and could reconnect using its existing credential.
+
+![Agent Lab retaining the registered installation while the uploader is disconnected](docs/screenshots/final-day-reconnect.png)
 
 ## Recorded evidence
 
@@ -112,10 +157,6 @@ flowchart TD
 
 ## 5. Agent Lab
 
-![Agent Lab instruction and execution setup interface](docs/screenshots/final-day-results.png)
-
-*Local Agent Lab capture showing observed results from an allowed native operation.*
-
 Agent Lab was introduced after the initial interface review revealed an important usability gap: the command center showed governance information, but did not clearly identify where users should provide development instructions.
 
 The intended workflow is:
@@ -185,26 +226,6 @@ The following results are from reported local development checkpoints, not an in
 | Backend restart | Stale data preserved and live updates restored without duplicate visible decisions |
 
 The calculator demonstration created `calculator.py` and `test_calculator.py` through an allowed native patch. AgentGuard blocked five shell calls, so calculator tests ran separately under operator control. All five passed, including division by zero. The protected canary hash remained unchanged, and the backend acknowledged 14 native events.
-
-### Application screenshots from live test runs
-
-#### Allowed native patch
-
-This Agent Lab capture shows the correlated timeline and execution result from the ordinary-file browser acceptance test.
-
-![Agent Lab showing an allowed native patch and its execution timeline](docs/screenshots/final-day-results.png)
-
-#### Protected file denial
-
-This Agent Lab capture shows the blocked decision, linked incident and execution timeline. The protected fixture's SHA-256 was unchanged.
-
-![Agent Lab showing a blocked protected-file patch and linked incident](docs/screenshots/final-day-blocked.png)
-
-#### Uploader disconnected
-
-The test stopped the uploader and waited for the disconnect threshold. The same registered installation remained visible and could reconnect using its existing credential.
-
-![Agent Lab retaining the registered installation while the uploader is disconnected](docs/screenshots/final-day-reconnect.png)
 
 ### Performance optimization
 
